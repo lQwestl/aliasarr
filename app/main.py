@@ -47,7 +47,7 @@ from app.api import (
     system_routes,
     users_routes,
 )
-from app.auth import ApiKeyMiddleware, requires_login
+from app.auth import ApiKeyMiddleware, allows_user_api_key, requires_login
 from app.version import VERSION as APP_VERSION
 from app.database import SessionLocal, init_db
 from app.models.db import Indexer, MetadataSource, MetadataSourceType, User
@@ -184,7 +184,7 @@ if _cors_origins:
 app.add_middleware(ApiKeyMiddleware)
 app.add_middleware(
     SessionMiddleware,
-    secret_key=secrets.token_urlsafe(32),
+    secret_key=os.getenv("ALIASARR_OIDC_SESSION_SECRET") or secrets.token_urlsafe(32),
     session_cookie="__Host-aliasarr_oidc",
     max_age=300,
     https_only=True,
@@ -887,7 +887,7 @@ def api_docs_page(request: Request):
         )
         if not requires_login(settings) and getattr(settings, "api_key", None):
             inject_script += f'window.__ALIASARR_BOOTSTRAP_KEY__ = {_script_json(settings.api_key)};'
-        elif user and getattr(user, "api_key", None):
+        elif user and user.api_key and allows_user_api_key(user):
             inject_script += f'window.__ALIASARR_BOOTSTRAP_KEY__ = {_script_json(user.api_key)};'
         inject_script += '</script>'
         html = html.replace("</head>", inject_script + "</head>")

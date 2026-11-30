@@ -98,6 +98,7 @@ async def oidc_callback(request: Request, db: Session = Depends(get_db)):
                 revoke_user_sessions(db, user.id)
     user.last_login_at = dt.datetime.utcnow()
     session = create_user_session(db, user, request=request, oidc_identity=(issuer, subject))
+    log_audit(db, action="auth.login", description="Успешный вход через OIDC", user=user, request=request)
     response = RedirectResponse("/", status_code=303, headers={"Cache-Control": "no-store"})
     _set_session_cookie(response, request, session, oidc_session_timeout(user) * 60, secure=True)
     return response

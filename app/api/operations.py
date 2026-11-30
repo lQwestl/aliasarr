@@ -451,7 +451,7 @@ def _masked_notification(config: NotificationConfig) -> NotificationOut:
 def list_notifications(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     query = db.query(NotificationConfig)
     if not owner_operations_allowed(current_user):
-        query = query.filter(NotificationConfig.type != "script")
+        query = query.filter(func.lower(NotificationConfig.type) != "script")
     configs = query.all()
     if _can_manage_settings(current_user):
         return configs
@@ -466,7 +466,7 @@ def create_notification(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("manage_settings")),
 ):
-    if payload.type == "script":
+    if payload.type.lower() == "script":
         require_oidc_owner(current_user)
     config = NotificationConfig(**payload.model_dump())
     db.add(config)
@@ -484,7 +484,7 @@ def delete_notification(
     config = db.get(NotificationConfig, config_id)
     if not config:
         raise HTTPException(404, "Notification config not found")
-    if config.type == "script":
+    if config.type.lower() == "script":
         require_oidc_owner(current_user)
     db.delete(config)
     db.commit()
@@ -500,7 +500,7 @@ def update_notification(
     config = db.get(NotificationConfig, config_id)
     if not config:
         raise HTTPException(404, "Notification config not found")
-    if "script" in (config.type, payload.type):
+    if "script" in (config.type.lower(), payload.type.lower()):
         require_oidc_owner(current_user)
     for field, value in payload.model_dump().items():
         setattr(config, field, value)
@@ -519,7 +519,7 @@ async def test_notification(
     config = db.get(NotificationConfig, config_id)
     if not config:
         raise HTTPException(404, "Notification config not found")
-    if config.type == "script":
+    if config.type.lower() == "script":
         require_oidc_owner(current_user)
 
     missing = [f for f in REQUIRED_NOTIFICATION_FIELDS.get(config.type, []) if not config.settings.get(f)]
@@ -545,7 +545,7 @@ async def test_notification_adhoc(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("manage_settings")),
 ):
-    if payload.type == "script":
+    if payload.type.lower() == "script":
         require_oidc_owner(current_user)
     if payload.type not in REQUIRED_NOTIFICATION_FIELDS:
         return {"success": False, "message": "Неизвестный тип уведомления"}

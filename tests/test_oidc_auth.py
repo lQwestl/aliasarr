@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from app.services.settings_service import get_or_create_settings, hash_password
 from app.services.user_service import ROLE_PRESETS
-from app.models.db import NotificationConfig, User
+from app.models.db import AuditLog, NotificationConfig, User
 from test_http_auth_integration import OWNER_PASSWORD, _AppCase
 
 
@@ -183,6 +183,20 @@ class TestOidcAuth(_AppCase):
             response = self.request("GET", "/api/v1/auth/me", headers={"X-Api-Key": "existing-local-key"})
             self.assertEqual(response.status_code, 403)
         self.assertEqual(self.login("admin", OWNER_PASSWORD).status_code, 200)
+
+    def test_api_docs_do_not_embed_an_oidc_managed_users_old_api_key(self):
+        user_id = self.add_user("member")
+        with self.Session() as db:
+            db.get(User, user_id).api_key = "old-local-key"
+            db.commit()
+
+        async def scenario(client):
+            self.assertEqual((await self.callback(client)).status_code, 303)
+            docs = await client.get("/api/docs")
+            self.assertEqual(docs.status_code, 200)
+            self.assertNotIn("window.__ALIASARR_BOOTSTRAP_KEY__ =", docs.text)
+
+        self.run_browser(scenario)
 
     def test_oidc_recovery_rejects_the_factory_owner_password(self):
         with self.Session() as db:
@@ -457,6 +471,10 @@ class TestOidcAuth(_AppCase):
                     self.assertEqual(users.status_code, 200 if role == "admin" else 403)
 
                 self.run_browser(scenario)
+                with self.Session() as db:
+                    entry = db.query(AuditLog).filter_by(action="auth.login", username=username).one()
+                    self.assertEqual(entry.user_id, db.query(User).filter_by(username=username).one().id)
+                    self.assertIn("OIDC", entry.description)
 
     def test_oidc_requires_owner_for_account_changes_and_backup_transfers(self):
         self.add_user("media-admin")
@@ -506,34 +524,46 @@ class TestOidcAuth(_AppCase):
         self.subject = "admin-sub"
         self.groups = ["media-admins"]
         with self.Session() as db:
-            config = NotificationConfig(name="Stored script fixture", type="script", settings={})
+            config = NotificationConfig(name="Stored script fixture", type="ScRiPt", settings={})
             db.add(config)
             db.commit()
             stored = f"/api/v1/notifications/{config.id}"
         script = {"type": "script", "name": "Script fixture", "settings": {}}
+        mixed_case_script = {**script, "type": "ScRiPt"}
         webhook = {"type": "webhook", "name": "Webhook fixture", "settings": {}}
 
         async def scenario(client):
             self.assertEqual((await self.callback(client)).status_code, 303)
+            webhook_response = await client.post("/api/v1/notifications", json=webhook)
+            self.assertEqual(webhook_response.status_code, 201)
+            webhook_path = f"/api/v1/notifications/{webhook_response.json()['id']}"
             for method, path, payload in (
                 ("POST", "/api/v1/notifications", script),
+                ("POST", "/api/v1/notifications", mixed_case_script),
                 ("POST", "/api/v1/notifications/test", script),
+                ("POST", "/api/v1/notifications/test", mixed_case_script),
                 ("POST", f"{stored}/test", None),
                 ("PUT", stored, webhook),
+                ("PUT", webhook_path, mixed_case_script),
                 ("DELETE", stored, None),
             ):
                 with self.subTest(method=method, path=path):
                     self.assertEqual((await client.request(method, path, json=payload)).status_code, 403)
 
             listing = await client.get("/api/v1/notifications")
-            self.assertTrue(all(row["type"] != "script" for row in listing.json()))
-            self.assertEqual((await client.post("/api/v1/notifications", json=webhook)).status_code, 201)
+            self.assertEqual([row["type"] for row in listing.json()], ["webhook"])
 
             credentials = {"username": "admin", "password": OWNER_PASSWORD}
             self.assertEqual((await client.post("/api/v1/auth/login", json=credentials)).status_code, 200)
             self.assertEqual((await client.post("/api/v1/notifications", json=script)).status_code, 201)
 
         self.run_browser(scenario)
+
+    def test_oidc_rejects_a_short_shared_session_secret(self):
+        with patch.dict("os.environ", {"ALIASARR_OIDC_SESSION_SECRET": "short"}):
+            response = self.request("GET", LOGIN_PATH)
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("ALIASARR_OIDC_SESSION_SECRET", response.json()["detail"])
 
     def test_oidc_login_redirects_to_the_provider_with_pkce_and_browser_state(self):
         async def scenario(client):

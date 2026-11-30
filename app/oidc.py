@@ -126,6 +126,9 @@ def oidc_settings():
     client_secret = os.getenv("ALIASARR_OIDC_CLIENT_SECRET", "")
     redirect_uri = os.getenv("ALIASARR_OIDC_REDIRECT_URI", "")
     auth_method = os.getenv("ALIASARR_OIDC_TOKEN_AUTH_METHOD", "client_secret_basic")
+    session_secret = os.getenv("ALIASARR_OIDC_SESSION_SECRET", "")
+    if session_secret and len(session_secret) < 32:
+        raise OIDCConfigurationError("ALIASARR_OIDC_SESSION_SECRET", "expected at least 32 characters")
     if auth_method not in {"client_secret_basic", "client_secret_post", "none"}:
         raise OIDCConfigurationError("ALIASARR_OIDC_TOKEN_AUTH_METHOD", "unsupported authentication method")
     if not _https_url(issuer):
