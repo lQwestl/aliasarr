@@ -4230,7 +4230,7 @@
         <button class="btn btn-primary" onclick="openCreateBackupModal()" style="display:inline-flex; align-items:center; gap:6px;">
           <i data-lucide="plus" class="ico-xs"></i> <span data-i18n="backup.btn_create">Создать бэкап</span>
         </button>
-        <button class="btn btn-secondary" onclick="document.getElementById('backup-upload-input').click()" style="display:inline-flex; align-items:center; gap:6px;">
+        <button id="btn-backup-upload" class="btn btn-secondary" onclick="document.getElementById('backup-upload-input').click()" style="display:inline-flex; align-items:center; gap:6px;">
           <i data-lucide="upload" class="ico-xs"></i> <span data-i18n="backup.btn_upload">Загрузить архив</span>
         </button>
         <input type="file" id="backup-upload-input" accept=".zip" style="display:none" onchange="onBackupFileSelected(event)">

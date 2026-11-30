@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from app.services.settings_service import get_or_create_settings, hash_password
 from app.services.user_service import ROLE_PRESETS
-from app.models.db import User
+from app.models.db import NotificationConfig, User
 from test_http_auth_integration import OWNER_PASSWORD, _AppCase
 
 
@@ -110,11 +110,13 @@ class TestOidcAuth(_AppCase):
             "id_token_signing_alg_values_supported": ["RS256"],
         })
 
-    def run_browser(self, scenario):
+    def run_browser(self, scenario, *, raise_app_exceptions=True):
         from app.main import app
 
         async def run():
-            transport = httpx.ASGITransport(app=app, client=("93.184.216.9", 50000))
+            transport = httpx.ASGITransport(
+                app=app, client=("93.184.216.9", 50000), raise_app_exceptions=raise_app_exceptions,
+            )
             async with httpx.AsyncClient(transport=transport, base_url=APP_URL) as client:
                 return await scenario(client)
 
@@ -320,6 +322,10 @@ class TestOidcAuth(_AppCase):
             self.assertEqual((await client.get("/api/v1/auth/me")).status_code, 200)
             with patch.dict("os.environ", replacement):
                 self.assertEqual((await client.get("/api/v1/auth/me")).status_code, 401)
+            # Rollback of the configuration must not revive a revoked session.
+            clock_after_cache_expiry = time.time() + 60
+            with patch("app.auth.time", SimpleNamespace(time=lambda: clock_after_cache_expiry)):
+                self.assertEqual((await client.get("/api/v1/auth/me")).status_code, 401)
 
         for replacement in (
             {"ALIASARR_OIDC_ISSUER": ISSUER + "/another-tenant"},
@@ -327,6 +333,25 @@ class TestOidcAuth(_AppCase):
         ):
             with self.subTest(replacement=replacement):
                 self.run_browser(scenario)
+
+    def test_invalid_oidc_user_map_reports_configuration_error_and_allows_owner_recovery(self):
+        self.add_user("member")
+
+        async def scenario(client):
+            self.assertEqual((await self.callback(client)).status_code, 303)
+            with patch.dict("os.environ", {"ALIASARR_OIDC_USERS": "{invalid"}):
+                for path in ("/api/v1/auth/me", LOGIN_PATH):
+                    with self.subTest(path=path):
+                        response = await client.get(path)
+                        self.assertEqual(response.status_code, 503)
+                        self.assertIn("ALIASARR_OIDC_USERS", response.json()["detail"])
+
+                credentials = {"username": "admin", "password": OWNER_PASSWORD}
+                self.assertEqual((await client.post("/api/v1/auth/login", json=credentials)).status_code, 200)
+                owner = await client.get("/api/v1/auth/me")
+                self.assertTrue(owner.json()["is_owner"])
+
+        self.run_browser(scenario, raise_app_exceptions=False)
 
     def test_provider_authorization_endpoint_may_have_a_query(self):
         self.authorization_query = "?policy=sign-in"
@@ -364,6 +389,83 @@ class TestOidcAuth(_AppCase):
                     self.assertEqual(users.status_code, 200 if role == "admin" else 403)
 
                 self.run_browser(scenario)
+
+    def test_oidc_requires_owner_for_account_changes_and_backup_transfers(self):
+        self.add_user("media-admin")
+        self.subject = "admin-sub"
+        self.groups = ["media-admins"]
+        requests = (
+            ("POST", "/api/v1/users", {"json": {"username": " ", "password": "fixture-password"}}, 400),
+            ("PUT", "/api/v1/users/999", {"json": {}}, 404),
+            ("DELETE", "/api/v1/users/999", {}, 404),
+            ("POST", "/api/v1/users/999/reset-password", {"json": {"new_password": "fixture-password"}}, 404),
+            ("POST", "/api/v1/users/999/avatar", {"json": {}}, 404),
+            ("POST", "/api/v1/users/999/2fa/setup", {}, 404),
+            ("POST", "/api/v1/users/999/2fa/confirm", {"json": {"secret": "fixture", "code": "000000"}}, 404),
+            ("POST", "/api/v1/users/999/2fa/reset", {}, 404),
+            ("GET", "/api/v1/backups/fixture-missing.zip/download", {}, 404),
+            ("POST", "/api/v1/backups/restore-existing", {"json": {"name": "fixture-missing.zip"}}, 404),
+            ("POST", "/api/v1/backups/restore", {"files": {"file": ("fixture.zip", b"invalid zip")}}, 400),
+        )
+
+        async def check(client, *, allowed):
+            for method, path, payload, handler_status in requests:
+                with self.subTest(method=method, path=path, allowed=allowed):
+                    response = await client.request(method, path, **payload)
+                    self.assertEqual(response.status_code, handler_status if allowed else 403)
+
+        async def scenario(client):
+            self.assertEqual((await self.callback(client)).status_code, 303)
+            await check(client, allowed=False)
+            identity = (await client.get("/api/v1/auth/me")).json()
+            self.assertIs(identity.get("owner_operations_allowed"), False)
+
+            credentials = {"username": "admin", "password": OWNER_PASSWORD}
+            self.assertEqual((await client.post("/api/v1/auth/login", json=credentials)).status_code, 200)
+            identity = (await client.get("/api/v1/auth/me")).json()
+            self.assertIs(identity.get("owner_operations_allowed"), True)
+            await check(client, allowed=True)
+
+            with patch.dict("os.environ", {"ALIASARR_OIDC_ISSUER": ""}):
+                credentials = {"username": "media-admin", "password": "user-password-1"}
+                self.assertEqual((await client.post("/api/v1/auth/login", json=credentials)).status_code, 200)
+                await check(client, allowed=True)
+
+        self.run_browser(scenario)
+
+    def test_oidc_only_owner_can_manage_or_test_script_notifications(self):
+        self.add_user("media-admin")
+        self.subject = "admin-sub"
+        self.groups = ["media-admins"]
+        with self.Session() as db:
+            config = NotificationConfig(name="Stored script fixture", type="script", settings={})
+            db.add(config)
+            db.commit()
+            stored = f"/api/v1/notifications/{config.id}"
+        script = {"type": "script", "name": "Script fixture", "settings": {}}
+        webhook = {"type": "webhook", "name": "Webhook fixture", "settings": {}}
+
+        async def scenario(client):
+            self.assertEqual((await self.callback(client)).status_code, 303)
+            for method, path, payload in (
+                ("POST", "/api/v1/notifications", script),
+                ("POST", "/api/v1/notifications/test", script),
+                ("POST", f"{stored}/test", None),
+                ("PUT", stored, webhook),
+                ("DELETE", stored, None),
+            ):
+                with self.subTest(method=method, path=path):
+                    self.assertEqual((await client.request(method, path, json=payload)).status_code, 403)
+
+            listing = await client.get("/api/v1/notifications")
+            self.assertTrue(all(row["type"] != "script" for row in listing.json()))
+            self.assertEqual((await client.post("/api/v1/notifications", json=webhook)).status_code, 201)
+
+            credentials = {"username": "admin", "password": OWNER_PASSWORD}
+            self.assertEqual((await client.post("/api/v1/auth/login", json=credentials)).status_code, 200)
+            self.assertEqual((await client.post("/api/v1/notifications", json=script)).status_code, 201)
+
+        self.run_browser(scenario)
 
     def test_oidc_login_redirects_to_the_provider_with_pkce_and_browser_state(self):
         async def scenario(client):

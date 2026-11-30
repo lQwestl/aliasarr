@@ -5,7 +5,7 @@ import ipaddress
 import os
 import secrets
 
-from app.oidc import OIDC_SESSION_PREFIX, oidc_enabled, oidc_identity_for, oidc_manages, oidc_session_prefix
+from app.oidc import OIDCConfigurationError, OIDC_SESSION_PREFIX, oidc_enabled, oidc_identity_for, oidc_manages, oidc_session_prefix
 
 try:
     from starlette.middleware.base import BaseHTTPMiddleware
@@ -295,6 +295,14 @@ def _detach_user(db, user) -> None:
         pass
 
 
+def _delete_session(db, row) -> None:
+    try:
+        db.delete(row)
+        db.commit()
+    except Exception:
+        db.rollback()
+
+
 def _get_valid_session_user(db, token: str | None):
     if not token:
         return False, None
@@ -311,11 +319,7 @@ def _get_valid_session_user(db, token: str | None):
         _cache_session(token, now_ts, False, None)
         return False, None
     if row.expires_at < dt.datetime.utcnow():
-        try:
-            db.delete(row)
-            db.commit()
-        except Exception:
-            db.rollback()
+        _delete_session(db, row)
         _cache_session(token, now_ts, False, None)
         return False, None
 
@@ -326,6 +330,8 @@ def _get_valid_session_user(db, token: str | None):
             identity = oidc_identity_for(user) if user.enabled else None
             matches = token.startswith(oidc_session_prefix(identity)) if identity else not is_oidc
             if not user.enabled or not matches:
+                if is_oidc:
+                    _delete_session(db, row)
                 _cache_session(token, now_ts, False, None)
                 return False, None
             _detach_user(db, user)
@@ -474,6 +480,8 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
                     user = owner
                     is_authenticated = True
                     browser_ambient_auth = True
+        except OIDCConfigurationError as exc:
+            return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
         finally:
             db.close()
 

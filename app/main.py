@@ -51,7 +51,7 @@ from app.auth import ApiKeyMiddleware, requires_login
 from app.version import VERSION as APP_VERSION
 from app.database import SessionLocal, init_db
 from app.models.db import Indexer, MetadataSource, MetadataSourceType, User
-from app.oidc import oidc_enabled
+from app.oidc import OIDCConfigurationError, oidc_enabled, oidc_settings
 from app.services.auto_search import run_wanted_search
 from app.services.custom_formats import seed_default_custom_formats
 from app.services.downloads_monitor import check_downloads
@@ -288,6 +288,12 @@ def _seed_default_metadata_sources(db: Session) -> None:
 
 @app.on_event("startup")
 async def on_startup():
+    if oidc_enabled():
+        try:
+            oidc_settings()
+        except OIDCConfigurationError as exc:
+            logger.error("Ошибка настройки OIDC: %s", exc.detail)
+
     # Безопасный umask по умолчанию запрещает запись для group/other. Права на медиафайлы,
     # которым нужен общий доступ, устанавливаются явно через apply_media_permissions.
     try:

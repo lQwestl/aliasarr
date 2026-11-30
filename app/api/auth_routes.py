@@ -28,6 +28,7 @@ from app.services.user_service import (
     ensure_master_admin,
     get_current_user,
     oidc_session_timeout,
+    owner_operations_allowed,
     revoke_user_sessions,
 )
 
@@ -269,6 +270,7 @@ def _format_user_out(user: User, include_key: bool = False) -> dict[str, Any]:
         "display_name": user.display_name or user.username,
         "is_admin": user.is_admin,
         "is_owner": user.is_owner,
+        "owner_operations_allowed": owner_operations_allowed(user),
         "role": detect_user_role(user),
         "avatar": user.avatar,
         "permissions": perms,

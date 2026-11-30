@@ -391,6 +391,15 @@ def require_admin(user: User = Depends(get_current_user)) -> User:
     return user
 
 
+def owner_operations_allowed(user: User) -> bool:
+    return not oidc_enabled() or user.is_owner
+
+
+def require_oidc_owner(user: User = Depends(get_current_user)) -> None:
+    if not owner_operations_allowed(user):
+        raise HTTPException(403, "При включённом OIDC эта операция доступна только владельцу")
+
+
 def require_permission(permission_name: str) -> Callable:
     """Зависимость: проверяет наличие конкретного права у пользователя."""
     def dependency(user: User = Depends(get_current_user)) -> User:

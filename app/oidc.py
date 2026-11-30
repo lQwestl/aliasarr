@@ -13,27 +13,33 @@ from fastapi import HTTPException
 OIDC_SESSION_PREFIX = "oidc."
 
 
+class OIDCConfigurationError(HTTPException):
+    def __init__(self, variable: str, reason: str):
+        super().__init__(503, f"{variable}: {reason}")
+
+
 def oidc_enabled() -> bool:
     return bool(os.getenv("ALIASARR_OIDC_ISSUER"))
 
 
 @lru_cache(maxsize=4)
-def _string_mapping(raw: str, *, allow_empty: bool = False) -> dict[str, str]:
+def _string_mapping(variable: str, raw: str, *, allow_empty: bool = False) -> dict[str, str]:
     try:
         mapping = json.loads(raw)
     except ValueError as exc:
-        raise HTTPException(503, "Invalid OIDC mapping") from exc
+        raise OIDCConfigurationError(variable, "expected a JSON object") from exc
     if not isinstance(mapping, dict) or (not mapping and not allow_empty) or not all(
         key and isinstance(value, str) and value for key, value in mapping.items()
     ):
-        raise HTTPException(503, "Invalid OIDC mapping")
+        raise OIDCConfigurationError(variable, "expected a JSON object with non-empty string keys and values")
     return mapping
 
 
 def oidc_users() -> dict[str, str]:
-    users = _string_mapping(os.getenv("ALIASARR_OIDC_USERS", ""))
+    variable = "ALIASARR_OIDC_USERS"
+    users = _string_mapping(variable, os.getenv(variable, ""))
     if len(users) != len(set(users.values())):
-        raise HTTPException(503, "OIDC subjects must map to distinct users")
+        raise OIDCConfigurationError(variable, "subjects must map to distinct users")
     return users
 
 
@@ -57,9 +63,10 @@ _ROLE_PRIORITY = ("admin", "moderator", "user", "viewer")
 
 
 def oidc_group_roles() -> dict[str, str]:
-    mapping = _string_mapping(os.getenv("ALIASARR_OIDC_GROUP_ROLES", ""), allow_empty=True)
+    variable = "ALIASARR_OIDC_GROUP_ROLES"
+    mapping = _string_mapping(variable, os.getenv(variable, ""), allow_empty=True)
     if not set(mapping.values()).issubset(_ROLE_PRIORITY):
-        raise HTTPException(503, "Invalid OIDC role mapping")
+        raise OIDCConfigurationError(variable, "unknown role")
     return mapping
 
 
@@ -108,9 +115,16 @@ def oidc_settings():
     redirect_uri = os.getenv("ALIASARR_OIDC_REDIRECT_URI", "")
     auth_method = os.getenv("ALIASARR_OIDC_TOKEN_AUTH_METHOD", "client_secret_basic")
     if auth_method not in {"client_secret_basic", "client_secret_post", "none"}:
-        raise HTTPException(503, "Invalid OIDC token endpoint authentication method")
-    if not (_https_url(issuer) and _https_url(redirect_uri) and client_id and (client_secret or auth_method == "none")):
-        raise HTTPException(503, "OIDC configuration is incomplete")
+        raise OIDCConfigurationError("ALIASARR_OIDC_TOKEN_AUTH_METHOD", "unsupported authentication method")
+    if not _https_url(issuer):
+        raise OIDCConfigurationError("ALIASARR_OIDC_ISSUER", "expected an HTTPS issuer URL")
+    if not _https_url(redirect_uri):
+        raise OIDCConfigurationError("ALIASARR_OIDC_REDIRECT_URI", "expected an HTTPS callback URL")
+    if not client_id:
+        raise OIDCConfigurationError("ALIASARR_OIDC_CLIENT_ID", "client ID is required")
+    if not client_secret and auth_method != "none":
+        raise OIDCConfigurationError("ALIASARR_OIDC_CLIENT_SECRET", "client secret is required")
+    oidc_users()
     default_scope = "groups" if oidc_group_roles() else ""
     scopes = os.getenv("ALIASARR_OIDC_SCOPES", default_scope).split()
     scope = " ".join(dict.fromkeys(["openid", *scopes]))

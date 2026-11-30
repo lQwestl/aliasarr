@@ -17,6 +17,7 @@ from app.services.user_service import (
     ALL_PERMISSIONS,
     ROLE_PRESETS,
     detect_user_role,
+    require_oidc_owner,
     require_permission,
     revoke_user_sessions,
 )
@@ -127,7 +128,7 @@ def list_users(
     return [_format_user(u, viewer=current_user) for u in users]
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(require_oidc_owner)])
 def create_user(
     payload: UserCreate,
     request: Request,
@@ -196,7 +197,7 @@ def get_user(
     return _format_user(user, viewer=current_user)
 
 
-@router.put("/{user_id}")
+@router.put("/{user_id}", dependencies=[Depends(require_oidc_owner)])
 def update_user(
     user_id: int,
     payload: UserUpdate,
@@ -274,7 +275,7 @@ def update_user(
     return _format_user(user, viewer=current_user)
 
 
-@router.post("/{user_id}/reset-password")
+@router.post("/{user_id}/reset-password", dependencies=[Depends(require_oidc_owner)])
 def reset_user_password(
     user_id: int,
     payload: UserPasswordReset,
@@ -313,7 +314,7 @@ def reset_user_password(
     return {"success": True, "message": f"Пароль пользователя '{user.username}' успешно обновлён"}
 
 
-@router.delete("/{user_id}", status_code=204)
+@router.delete("/{user_id}", status_code=204, dependencies=[Depends(require_oidc_owner)])
 def delete_user(
     user_id: int,
     request: Request,
@@ -346,7 +347,7 @@ def delete_user(
     )
 
 
-@router.post("/{user_id}/avatar")
+@router.post("/{user_id}/avatar", dependencies=[Depends(require_oidc_owner)])
 def set_user_avatar(
     user_id: int,
     payload: UserAvatarSet,
@@ -443,7 +444,7 @@ class AdminConfirm2FARequest(BaseModel):
     code: str
 
 
-@router.post("/{user_id}/2fa/setup")
+@router.post("/{user_id}/2fa/setup", dependencies=[Depends(require_oidc_owner)])
 def admin_setup_user_2fa(
     user_id: int,
     request: Request,
@@ -475,7 +476,7 @@ def admin_setup_user_2fa(
     }
 
 
-@router.post("/{user_id}/2fa/confirm")
+@router.post("/{user_id}/2fa/confirm", dependencies=[Depends(require_oidc_owner)])
 def admin_confirm_user_2fa(
     user_id: int,
     payload: AdminConfirm2FARequest,
@@ -519,7 +520,7 @@ def admin_confirm_user_2fa(
     }
 
 
-@router.post("/{user_id}/2fa/reset")
+@router.post("/{user_id}/2fa/reset", dependencies=[Depends(require_oidc_owner)])
 def admin_reset_user_2fa(
     user_id: int,
     request: Request,
