@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.auth import SESSION_COOKIE_NAME, _get_valid_session_user, allows_user_api_key
 from app.database import get_db
 from app.models.db import AppSettings, Session as SessionModel, User
-from app.oidc import oidc_enabled, oidc_manages, oidc_session_prefix
+from app.oidc import OIDC_SESSION_PREFIX, oidc_enabled, oidc_manages, oidc_session_prefix
 from app.services.settings_service import get_or_create_settings, hash_password, verify_password
 
 logger = logging.getLogger(__name__)
@@ -310,7 +310,9 @@ def create_user_session(
     return token
 
 
-def revoke_user_sessions(db: Session, user_id: int, keep_token: Optional[str] = None) -> int:
+def revoke_user_sessions(
+    db: Session, user_id: int, keep_token: Optional[str] = None, *, oidc_only: bool = False,
+) -> int:
     """Завершает сессии пользователя (кроме keep_token) и сбрасывает кэш сессий.
 
     Вызывается при смене или сбросе пароля, отключении и удалении учётной записи:
@@ -319,6 +321,8 @@ def revoke_user_sessions(db: Session, user_id: int, keep_token: Optional[str] = 
     from app.auth import invalidate_session_cache
 
     query = db.query(SessionModel).filter(SessionModel.user_id == user_id)
+    if oidc_only:
+        query = query.filter(SessionModel.token.startswith(OIDC_SESSION_PREFIX))
     if keep_token:
         query = query.filter(SessionModel.token != keep_token)
     removed = query.delete(synchronize_session=False)

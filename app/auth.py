@@ -327,7 +327,7 @@ def _get_valid_session_user(db, token: str | None):
     if row.user_id:
         user = db.get(User, row.user_id)
         if user:
-            identity = oidc_identity_for(user) if user.enabled else None
+            identity = oidc_identity_for(user) if user.enabled and (is_oidc or not user.is_owner) else None
             matches = token.startswith(oidc_session_prefix(identity)) if identity else not is_oidc
             if not user.enabled or not matches:
                 if is_oidc:

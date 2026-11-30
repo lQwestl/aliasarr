@@ -22,6 +22,10 @@ def oidc_enabled() -> bool:
     return bool(os.getenv("ALIASARR_OIDC_ISSUER"))
 
 
+def oidc_owner_sub() -> str | None:
+    return os.getenv("ALIASARR_OIDC_OWNER_SUB") or None
+
+
 @lru_cache(maxsize=4)
 def _string_mapping(variable: str, raw: str, *, allow_empty: bool = False) -> dict[str, str]:
     try:
@@ -37,21 +41,29 @@ def _string_mapping(variable: str, raw: str, *, allow_empty: bool = False) -> di
 
 def oidc_users() -> dict[str, str]:
     variable = "ALIASARR_OIDC_USERS"
-    users = _string_mapping(variable, os.getenv(variable, ""))
+    owner_sub = oidc_owner_sub()
+    users = _string_mapping(
+        variable, os.getenv(variable, "{}" if owner_sub else ""), allow_empty=owner_sub is not None,
+    )
+    if owner_sub in users:
+        raise OIDCConfigurationError(variable, "owner subject is configured separately in ALIASARR_OIDC_OWNER_SUB")
     if len(users) != len(set(users.values())):
         raise OIDCConfigurationError(variable, "subjects must map to distinct users")
     return users
 
 
 def oidc_identity_for(user) -> tuple[str, str] | None:
-    if not oidc_enabled() or user.is_owner:
+    if not oidc_enabled():
         return None
-    subject = next((sub for sub, username in oidc_users().items() if username == user.username), None)
+    if user.is_owner:
+        subject = oidc_owner_sub()
+    else:
+        subject = next((sub for sub, username in oidc_users().items() if username == user.username), None)
     return (os.environ["ALIASARR_OIDC_ISSUER"], subject) if subject is not None else None
 
 
 def oidc_manages(user) -> bool:
-    return oidc_identity_for(user) is not None
+    return oidc_identity_for(user) is not None and not user.is_owner
 
 
 def oidc_session_prefix(identity: tuple[str, str]) -> str:

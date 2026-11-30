@@ -3,6 +3,7 @@ import base64
 import datetime as dt
 import hashlib
 import json
+import os
 import time
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -277,6 +278,73 @@ class TestOidcAuth(_AppCase):
             self.assertIsNone(client.cookies.get("aliasarr_session"))
 
         with patch.dict("os.environ", {"ALIASARR_OIDC_USERS": '{"member-sub":"admin"}'}):
+            self.run_browser(scenario)
+
+    def test_explicit_oidc_owner_subject_has_the_local_owners_permissions(self):
+        self.subject = "owner-sub"
+        self.groups = ["media-admins"]
+
+        async def scenario(client):
+            self.assertEqual((await self.callback(client)).status_code, 303)
+            response = await client.get("/api/v1/auth/me")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["username"], "admin")
+            self.assertIs(response.json()["is_owner"], True)
+            self.assertIs(response.json()["owner_operations_allowed"], True)
+            missing_backup = await client.get("/api/v1/backups/fixture-missing.zip/download")
+            self.assertEqual(missing_backup.status_code, 404)
+
+        with patch.dict("os.environ", {"ALIASARR_OIDC_OWNER_SUB": "owner-sub"}):
+            self.run_browser(scenario)
+
+    def test_owner_losing_the_admin_group_revokes_only_oidc_sessions(self):
+        self.subject = "owner-sub"
+        self.groups = ["media-admins"]
+
+        async def scenario(client):
+            credentials = {"username": "admin", "password": OWNER_PASSWORD}
+            local = await client.post("/api/v1/auth/login", json=credentials)
+            self.assertEqual(local.status_code, 200)
+            self.assertEqual((await self.callback(client)).status_code, 303)
+
+            self.groups = ["media-users"]
+            self.assertEqual((await self.callback(client)).status_code, 403)
+            self.assertEqual((await client.get("/api/v1/auth/me")).status_code, 401)
+
+            client.cookies.clear()
+            recovery = await client.get("/api/v1/auth/me", headers={"Authorization": "Bearer " + local.json()["token"]})
+            self.assertEqual(recovery.status_code, 200)
+            self.assertIs(recovery.json()["is_owner"], True)
+
+        with patch.dict("os.environ", {"ALIASARR_OIDC_OWNER_SUB": "owner-sub"}):
+            self.run_browser(scenario)
+
+    def test_owner_binding_works_without_groups_or_ordinary_user_mappings(self):
+        self.subject = "owner-sub"
+        self.groups = None
+
+        async def scenario(client):
+            self.assertEqual((await self.callback(client, expected_scope="openid")).status_code, 303)
+            me = await client.get("/api/v1/auth/me")
+            self.assertEqual(me.status_code, 200)
+            self.assertTrue(me.json()["is_owner"])
+            with patch.dict("os.environ", {"ALIASARR_OIDC_OWNER_SUB": "new-owner-sub"}):
+                self.assertEqual((await client.get("/api/v1/auth/me")).status_code, 401)
+
+        with patch.dict("os.environ", {"ALIASARR_OIDC_OWNER_SUB": "owner-sub", "ALIASARR_OIDC_GROUP_ROLES": "{}"}):
+            os.environ.pop("ALIASARR_OIDC_USERS", None)
+            self.run_browser(scenario)
+
+    def test_owner_subject_cannot_also_be_bound_to_an_ordinary_account(self):
+        async def scenario(client):
+            response = await client.get(LOGIN_PATH)
+            self.assertEqual(response.status_code, 503)
+            self.assertIn("ALIASARR_OIDC_USERS", response.json()["detail"])
+
+        with patch.dict("os.environ", {
+            "ALIASARR_OIDC_OWNER_SUB": "owner-sub",
+            "ALIASARR_OIDC_USERS": '{"owner-sub":"member"}',
+        }):
             self.run_browser(scenario)
 
     def test_provider_without_groups_uses_the_existing_local_role(self):
