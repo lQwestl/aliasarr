@@ -43,6 +43,7 @@
 6. [Environment Variables and Volume Structure](#environment-variables-and-volume-structure)
 7. [System Architecture](#system-architecture)
 8. [Security, RBAC, and Audit](#security-rbac-and-audit)
+   - [OIDC sign-in](#oidc-sign-in)
 9. [REST API and Automation](#rest-api-and-automation)
 10. [Documentation and Guides](#documentation-and-guides)
 11. [License](#license)
@@ -425,6 +426,7 @@ For **Hardlinks** to operate with maximum speed and zero storage duplication, th
 | `ALIASARR_TRUST_CF_CONNECTING_IP` | empty | `true` when Aliasarr sits behind Cloudflare: the client IP is then taken from `CF-Connecting-IP` (only from trusted proxies) |
 | `ALIASARR_ALLOWED_HOSTS` | empty | Extra comma-separated host names on which password-less LAN access works. IP addresses, single-label names and internal domains (`.local`, `.lan`, `.home.arpa`, …) are always allowed |
 | `ALIASARR_CORS_ORIGINS` | empty | Comma-separated origins of third-party dashboards allowed to call the API from a browser with `X-Api-Key` (cookies are not shared with them) |
+| `ALIASARR_OIDC_ISSUER` | empty | HTTPS issuer URL that enables [OIDC sign-in](#oidc-sign-in) |
 
 ---
 
@@ -471,7 +473,7 @@ For **Hardlinks** to operate with maximum speed and zero storage duplication, th
 ## Security, RBAC, and Audit
 
 1. **Role-Based Access Control (RBAC)**:
-   - `Admin` — Full access to settings, user management, backups, and library.
+   - `Admin` — Manages settings, users, backups, and the library. With OIDC enabled, some operations are reserved for the owner.
    - `Manager` — Library management, quality profiles, and indexer settings.
    - `User` — Adding titles and manual release grabbing.
    - `Viewer` — Read-only access to library items and calendar schedules.
@@ -520,7 +522,7 @@ Setting the issuer requires authentication even on local addresses. Mapped non-o
 
 OIDC sessions last up to an hour. A change to the issuer or subject requires a new sign-in. On the next OIDC sign-in, a role change or loss of access revokes prior OIDC sessions. Disable a local account to revoke its access immediately. When removing a non-owner binding or disabling OIDC, review the roles saved by group mapping and disable accounts that should remain unable to sign in locally. To revoke the owner's OIDC access, remove `ALIASARR_OIDC_OWNER_SUB` and apply the configuration. The next request rejects the old OIDC session. Local owner sessions remain valid.
 
-With OIDC enabled, only the owner can manage local accounts, download or restore archives, and configure or test notification scripts. Backup notifications contain text only. Aliasarr logs invalid configuration variable names at startup and returns `503` on affected requests.
+With OIDC enabled, only the owner can manage other users' accounts, download or restore backups, and configure or test notification scripts. Backup notifications contain text only. Aliasarr records successful OIDC sign-ins in the audit log. It logs invalid configuration variable names at startup and returns `503` on affected requests.
 
 If Aliasarr previously ran without a password, rotate the shared API key and update integrations when enabling OIDC. The old configuration may have exposed this key to browsers, and it still grants owner access.
 
