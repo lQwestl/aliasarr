@@ -2302,7 +2302,7 @@ Occult Academy             Transmission    —       100%      pausedup
             <tbody>
               <tr>
                 <td><code>Admin</code></td>
-                <td><span class="lang-ru">Абсолютный доступ: управление пользователями, бэкапами, SSL-сертификатами, глобальными настройками системы.</span><span class="lang-en">Full root access: user management, database backups, SSL certificates, system settings.</span></td>
+                <td><span class="lang-ru">Управление пользователями, резервными копиями, SSL-сертификатами и глобальными настройками. При включённом OIDC часть операций доступна только владельцу.</span><span class="lang-en">Manages users, backups, SSL certificates, and system settings. With OIDC enabled, some operations are reserved for the owner.</span></td>
               </tr>
               <tr>
                 <td><code>Manager</code></td>
@@ -2323,10 +2323,19 @@ Occult Academy             Transmission    —       100%      pausedup
         <div class="wiki-alert wiki-alert-info">
           <i data-lucide="info" class="wiki-alert-icon"></i>
           <div>
-            <span class="lang-ru"><strong>Авторизация локальной сети (LAN Bypass):</strong> В настройках безопасности администратор может включить пропуск авторизации для локальных IP-адресов подсети (192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12).</span>
-            <span class="lang-en"><strong>LAN Bypass:</strong> In security settings, administrators can enable authentication bypass for local subnets (192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12).</span>
+            <span class="lang-ru"><strong>Вход из локальной сети.</strong> При выключенном OIDC администратор может разрешить вход без аутентификации из локальных подсетей (192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12) в настройках безопасности.</span>
+            <span class="lang-en"><strong>LAN bypass.</strong> When OIDC is disabled, administrators can enable authentication bypass for local subnets (192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12) in the security settings.</span>
           </div>
         </div>
+
+        <p>
+          <span class="lang-ru"><strong>Вход через OIDC.</strong> Aliasarr связывает пользователей провайдера с существующими локальными учётками. Связанные обычные учётки входят через провайдера, их персональные API-ключи отключены. Владелец сохраняет резервный вход по локальному паролю.</span>
+          <span class="lang-en"><strong>OIDC sign-in.</strong> Aliasarr links provider identities to existing local accounts. Linked non-owner accounts sign in through the provider and their personal API keys are disabled. The owner can still sign in with a local password.</span>
+        </p>
+        <p>
+          <span class="lang-ru">При включённом OIDC только владелец может управлять учётками других пользователей, скачивать и восстанавливать резервные копии, настраивать и тестировать скрипты уведомлений. <a href="https://github.com/lQwestl/aliasarr/blob/main/README.md#вход-через-oidc">Настройка OIDC</a>.</span>
+          <span class="lang-en">With OIDC enabled, only the owner can manage other users' accounts, download or restore backups, and configure or test notification scripts. <a href="https://github.com/lQwestl/aliasarr/blob/main/README.en.md#oidc-sign-in">Configure OIDC</a>.</span>
+        </p>
       </div>
     </section>
 
@@ -2349,6 +2358,10 @@ Occult Academy             Transmission    —       100%      pausedup
         <p>
           <span class="lang-ru">Для защиты учетных записей администраторов поддерживается стандарт Time-based One-Time Password (RFC 6238):</span>
           <span class="lang-en">Admin accounts can be safeguarded using standard Time-based One-Time Passwords (RFC 6238):</span>
+        </p>
+        <p>
+          <span class="lang-ru">Aliasarr отклоняет вход через OIDC для учёток с включённой TOTP. Политика обязательной TOTP блокирует вход через OIDC для всех учёток.</span>
+          <span class="lang-en">Aliasarr rejects OIDC sign-in for accounts with TOTP enabled. Requiring TOTP for all users blocks OIDC sign-in for all accounts.</span>
         </p>
 
         <div class="wiki-grid-2">

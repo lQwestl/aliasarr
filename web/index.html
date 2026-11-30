@@ -4230,7 +4230,7 @@
         <button class="btn btn-primary" onclick="openCreateBackupModal()" style="display:inline-flex; align-items:center; gap:6px;">
           <i data-lucide="plus" class="ico-xs"></i> <span data-i18n="backup.btn_create">Создать бэкап</span>
         </button>
-        <button class="btn btn-secondary" onclick="document.getElementById('backup-upload-input').click()" style="display:inline-flex; align-items:center; gap:6px;">
+        <button id="btn-backup-upload" class="btn btn-secondary" onclick="document.getElementById('backup-upload-input').click()" style="display:inline-flex; align-items:center; gap:6px;">
           <i data-lucide="upload" class="ico-xs"></i> <span data-i18n="backup.btn_upload">Загрузить архив</span>
         </button>
         <input type="file" id="backup-upload-input" accept=".zip" style="display:none" onchange="onBackupFileSelected(event)">
@@ -4341,13 +4341,14 @@
     <!-- Шаг 1: Логин и пароль -->
     <div id="login-step-credentials">
       <h2 style="margin:0 0 4px 0; font-family:var(--font-display); text-align:center;" data-i18n="login.title">Вход в Aliasarr</h2>
-      <p class="hint" style="margin-bottom:16px; text-align:center;" data-i18n="login.subtitle">Требуется логин и пароль для доступа к интерфейсу</p>
+      <p class="hint" style="margin-bottom:16px; text-align:center;" data-i18n="login.subtitle">Войдите, чтобы открыть интерфейс</p>
       <div class="form-col">
         <input id="login-username" class="input" type="text" placeholder="Логин" autocomplete="username" data-i18n-placeholder="login.username">
         <input id="login-password" class="input" type="password" placeholder="Пароль" autocomplete="current-password" data-i18n-placeholder="login.password"
           onkeydown="if(event.key==='Enter') submitLogin(this)">
         <p id="login-error" class="hint" style="color:var(--danger); display:none;"></p>
         <button class="btn btn-primary" id="login-submit-btn" onclick="submitLogin(this)" data-i18n="login.btn_submit">Войти</button>
+        <!-- OIDC login -->
       </div>
     </div>
 

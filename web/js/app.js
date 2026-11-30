@@ -1556,10 +1556,11 @@ const TRANSLATIONS = {
     "folder_picker.btn_create": "+ Создать",
     "folder_picker.btn_select": "OK — выбрать эту папку",
     "login.title": "Вход в Aliasarr",
-    "login.subtitle": "Требуется логин и пароль для доступа к интерфейсу",
+    "login.subtitle": "Войдите, чтобы открыть интерфейс",
     "login.username": "Логин",
     "login.password": "Пароль",
     "login.btn_submit": "Войти",
+    "login.btn_oidc": "Войти через OIDC",
     "login.2fa_title": "Двухфакторная проверка",
     "login.2fa_subtitle": "Введите 6-значный код из вашего приложения-аутентификатора или отсканируйте QR",
     "login.btn_verify_2fa": "Подтвердить вход",
@@ -3122,10 +3123,11 @@ const TRANSLATIONS = {
     "folder_picker.btn_create": "+ Create",
     "folder_picker.btn_select": "OK — Select this folder",
     "login.title": "Login to Aliasarr",
-    "login.subtitle": "Username and password required to access interface",
+    "login.subtitle": "Sign in to open Aliasarr",
     "login.username": "Username",
     "login.password": "Password",
     "login.btn_submit": "Log In",
+    "login.btn_oidc": "Sign in with OIDC",
     "login.2fa_title": "Two-Factor Verification",
     "login.2fa_subtitle": "Enter the 6-digit code from your authenticator app or scan QR",
     "login.btn_verify_2fa": "Verify & Sign In",
@@ -3659,8 +3661,13 @@ function confirmModal(message, { danger = true, isHtml = false } = {}) {
 // ---------- User Profile & Auth State ----------
 let CURRENT_USER = null;
 
+function canUseOwnerOperations() {
+  return CURRENT_USER?.owner_operations_allowed !== false;
+}
+
 function hasPermission(perm) {
   if (!CURRENT_USER) return true;
+  if (perm === "manage_users" && !canUseOwnerOperations()) return false;
   if (CURRENT_USER.is_owner || CURRENT_USER.is_admin) return true;
   if (!CURRENT_USER.permissions) return false;
   return !!CURRENT_USER.permissions[perm];
@@ -3720,6 +3727,10 @@ function applyUserPermissionsToUI() {
 
   const navBackup = document.querySelector('.sidebar nav [data-tab="backup"]');
   if (navBackup) navBackup.style.display = hasPermission("manage_backups") ? "" : "none";
+  const backupUpload = document.getElementById("btn-backup-upload");
+  if (backupUpload) backupUpload.style.display = canUseOwnerOperations() ? "inline-flex" : "none";
+  const notificationScript = document.querySelector('#nt-type option[value="script"]');
+  if (notificationScript) notificationScript.disabled = !canUseOwnerOperations();
 
   const canSeeSettings = hasPermission("manage_settings") || hasPermission("manage_indexers") || hasPermission("manage_downloaders") || hasPermission("manage_users");
   const navSettings = document.querySelector('.sidebar nav [data-tab="settings"]');
@@ -23256,12 +23267,12 @@ async function loadBackups() {
         <td class="mono" style="font-size:12px; color:var(--text-muted);">${formatDateTZ(b.created_at)}</td>
         <td style="text-align:right;">
           <div class="row-actions" style="justify-content:flex-end; gap:4px;">
-            <button class="btn-icon-only" title="${t("backup.btn_restore")}" onclick="openRestoreBackupModal(${jsArg(b.name)})">
+            ${canUseOwnerOperations() ? `<button class="btn-icon-only" title="${t("backup.btn_restore")}" onclick="openRestoreBackupModal(${jsArg(b.name)})">
               <i data-lucide="rotate-ccw" class="ico-sm" style="color:var(--teal, #00F0FF);"></i>
             </button>
             <button class="btn-icon-only" title="Download" onclick="downloadBackup(${jsArg(b.name)})">
               <i data-lucide="download" class="ico-sm"></i>
-            </button>
+            </button>` : ""}
             <button class="btn-icon-only danger" title="${t("common.delete")}" onclick="deleteBackup(${jsArg(b.name)})">
               <i data-lucide="trash-2" class="ico-sm"></i>
             </button>
