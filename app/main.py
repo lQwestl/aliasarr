@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import secrets
+from html import escape
 from typing import Any, Optional
 
 try:
@@ -920,10 +921,11 @@ def root_redirect():
             html = f.read()
 
         if oidc_enabled():
+            button_text = os.getenv("ALIASARR_OIDC_BUTTON_TEXT", "").strip()
+            label = f'>{escape(button_text)}</a>' if button_text else ' data-i18n="login.btn_oidc">Войти через OIDC</a>'
             html = html.replace(
                 "<!-- OIDC login -->",
-                '<a class="btn btn-secondary" href="/api/v1/auth/oidc/login" '
-                'data-i18n="login.btn_dex">Войти через Dex</a>',
+                '<a class="btn btn-secondary" href="/api/v1/auth/oidc/login"' + label,
             )
 
         if not requires_login(settings):

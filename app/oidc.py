@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from functools import lru_cache
@@ -17,12 +18,12 @@ def oidc_enabled() -> bool:
 
 
 @lru_cache(maxsize=4)
-def _string_mapping(raw: str) -> dict[str, str]:
+def _string_mapping(raw: str, *, allow_empty: bool = False) -> dict[str, str]:
     try:
         mapping = json.loads(raw)
     except ValueError as exc:
         raise HTTPException(503, "Invalid OIDC mapping") from exc
-    if not isinstance(mapping, dict) or not mapping or not all(
+    if not isinstance(mapping, dict) or (not mapping and not allow_empty) or not all(
         key and isinstance(value, str) and value for key, value in mapping.items()
     ):
         raise HTTPException(503, "Invalid OIDC mapping")
@@ -36,17 +37,34 @@ def oidc_users() -> dict[str, str]:
     return users
 
 
+def oidc_identity_for(user) -> tuple[str, str] | None:
+    if not oidc_enabled() or user.is_owner:
+        return None
+    subject = next((sub for sub, username in oidc_users().items() if username == user.username), None)
+    return (os.environ["ALIASARR_OIDC_ISSUER"], subject) if subject is not None else None
+
+
 def oidc_manages(user) -> bool:
-    return oidc_enabled() and not user.is_owner and user.username in oidc_users().values()
+    return oidc_identity_for(user) is not None
+
+
+def oidc_session_prefix(identity: tuple[str, str]) -> str:
+    digest = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+    return f"{OIDC_SESSION_PREFIX}{digest}."
 
 
 _ROLE_PRIORITY = ("admin", "moderator", "user", "viewer")
 
 
-def oidc_role(groups) -> str | None:
-    mapping = _string_mapping(os.getenv("ALIASARR_OIDC_GROUP_ROLES", ""))
+def oidc_group_roles() -> dict[str, str]:
+    mapping = _string_mapping(os.getenv("ALIASARR_OIDC_GROUP_ROLES", ""), allow_empty=True)
     if not set(mapping.values()).issubset(_ROLE_PRIORITY):
         raise HTTPException(503, "Invalid OIDC role mapping")
+    return mapping
+
+
+def oidc_role(claims: dict, mapping: dict[str, str]) -> str | None:
+    groups = claims.get(os.getenv("ALIASARR_OIDC_GROUPS_CLAIM", "groups"))
     if not isinstance(groups, list) or not all(isinstance(group, str) for group in groups):
         return None
     roles = {mapping.get(group) for group in groups}
@@ -54,18 +72,22 @@ def oidc_role(groups) -> str | None:
 
 
 @lru_cache(maxsize=1)
-def _client(issuer: str, client_id: str, client_secret: str):
+def _client(issuer: str, client_id: str, client_secret: str, scope: str, auth_method: str):
     oauth = OAuth()
     return oauth.register(
-        "dex",
+        "oidc",
         client_id=client_id,
         client_secret=client_secret,
         server_metadata_url=issuer.rstrip("/") + "/.well-known/openid-configuration",
-        client_kwargs={"scope": "openid groups", "code_challenge_method": "S256"},
+        client_kwargs={
+            "scope": scope,
+            "code_challenge_method": "S256",
+            "token_endpoint_auth_method": auth_method,
+        },
     )
 
 
-def _https_url(value: str) -> bool:
+def _https_url(value: str, *, allow_query: bool = False) -> bool:
     if not isinstance(value, str):
         return False
     try:
@@ -73,7 +95,7 @@ def _https_url(value: str) -> bool:
     except ValueError:
         return False
     return url.scheme == "https" and bool(url.hostname) and not (
-        url.username or url.password or url.query or url.fragment
+        url.username or url.password or url.fragment or (url.query and not allow_query)
     )
 
 
@@ -84,13 +106,19 @@ def oidc_settings():
     client_id = os.getenv("ALIASARR_OIDC_CLIENT_ID", "")
     client_secret = os.getenv("ALIASARR_OIDC_CLIENT_SECRET", "")
     redirect_uri = os.getenv("ALIASARR_OIDC_REDIRECT_URI", "")
-    if not (_https_url(issuer) and _https_url(redirect_uri) and client_id and client_secret):
+    auth_method = os.getenv("ALIASARR_OIDC_TOKEN_AUTH_METHOD", "client_secret_basic")
+    if auth_method not in {"client_secret_basic", "client_secret_post", "none"}:
+        raise HTTPException(503, "Invalid OIDC token endpoint authentication method")
+    if not (_https_url(issuer) and _https_url(redirect_uri) and client_id and (client_secret or auth_method == "none")):
         raise HTTPException(503, "OIDC configuration is incomplete")
-    return issuer, redirect_uri, _client(issuer, client_id, client_secret)
+    default_scope = "groups" if oidc_group_roles() else ""
+    scopes = os.getenv("ALIASARR_OIDC_SCOPES", default_scope).split()
+    scope = " ".join(dict.fromkeys(["openid", *scopes]))
+    return issuer, redirect_uri, _client(issuer, client_id, client_secret, scope, auth_method)
 
 
 async def verify_discovery(client, issuer: str) -> None:
     metadata = await client.load_server_metadata()
     endpoints = ("authorization_endpoint", "token_endpoint", "jwks_uri")
-    if metadata.get("issuer") != issuer or not all(_https_url(metadata.get(key, "")) for key in endpoints):
+    if metadata.get("issuer") != issuer or not all(_https_url(metadata.get(key, ""), allow_query=True) for key in endpoints):
         raise HTTPException(502, "Invalid OIDC discovery metadata")

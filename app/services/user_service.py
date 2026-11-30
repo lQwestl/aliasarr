@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.auth import SESSION_COOKIE_NAME, _get_valid_session_user, allows_user_api_key
 from app.database import get_db
 from app.models.db import AppSettings, Session as SessionModel, User
-from app.oidc import OIDC_SESSION_PREFIX, oidc_enabled, oidc_manages
+from app.oidc import oidc_enabled, oidc_manages, oidc_session_prefix
 from app.services.settings_service import get_or_create_settings, hash_password, verify_password
 
 logger = logging.getLogger(__name__)
@@ -274,11 +274,12 @@ def oidc_session_timeout(user: User) -> int:
 
 def create_user_session(
     db: Session, user: User, request: Optional[Request] = None,
-    is_local_permanent: bool = False, *, oidc: bool = False,
+    is_local_permanent: bool = False, *, oidc_identity: tuple[str, str] | None = None,
 ) -> str:
     """Создает запись сессии в БД и возвращает токен сессии."""
-    token = (OIDC_SESSION_PREFIX if oidc else "") + secrets.token_urlsafe(32)
-    if oidc:
+    token = secrets.token_urlsafe(32)
+    if oidc_identity is not None:
+        token = oidc_session_prefix(oidc_identity) + token
         timeout_minutes = oidc_session_timeout(user)
     elif is_local_permanent:
         # Для авторизованного пользователя в локальной сети сессия бессрочная (100 лет)

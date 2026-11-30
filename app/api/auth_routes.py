@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.auth import SESSION_COOKIE_NAME, _get_valid_session_user, _session_token, allows_user_api_key, requires_login
 from app.database import get_db
 from app.models.db import Session as SessionModel, User
-from app.oidc import oidc_enabled, oidc_manages, oidc_role, oidc_settings, oidc_users, verify_discovery
+from app.oidc import oidc_enabled, oidc_group_roles, oidc_manages, oidc_role, oidc_settings, oidc_users, verify_discovery
 from app.services.audit_service import log_audit
 from app.services.settings_service import get_or_create_settings, hash_password, verify_password
 from app.services.user_service import (
@@ -70,24 +70,26 @@ async def oidc_callback(request: Request, db: Session = Depends(get_db)):
 
     username = oidc_users().get(subject)
     user = db.query(User).filter_by(username=username, enabled=True, is_owner=False).first() if username else None
-    role = oidc_role(claims.get("groups"))
     if user is None:
-        raise HTTPException(403, "OIDC access denied")
-    if role is None:
-        revoke_user_sessions(db, user.id)
         raise HTTPException(403, "OIDC access denied")
     if user.totp_enabled or _totp_enforced(get_or_create_settings(db)):
         revoke_user_sessions(db, user.id)
         raise HTTPException(403, "Aliasarr requires TOTP for this account")
 
-    is_admin = role == "admin"
-    permissions = ROLE_PRESETS[role]["permissions"]
-    if user.is_admin != is_admin or user.permissions != permissions:
-        user.is_admin = is_admin
-        user.permissions = dict(permissions)
-        revoke_user_sessions(db, user.id)
+    group_roles = oidc_group_roles()
+    if group_roles:
+        role = oidc_role(claims, group_roles)
+        if role is None:
+            revoke_user_sessions(db, user.id)
+            raise HTTPException(403, "OIDC access denied")
+        is_admin = role == "admin"
+        permissions = ROLE_PRESETS[role]["permissions"]
+        if user.is_admin != is_admin or user.permissions != permissions:
+            user.is_admin = is_admin
+            user.permissions = dict(permissions)
+            revoke_user_sessions(db, user.id)
     user.last_login_at = dt.datetime.utcnow()
-    session = create_user_session(db, user, request=request, oidc=True)
+    session = create_user_session(db, user, request=request, oidc_identity=(issuer, subject))
     response = RedirectResponse("/", status_code=303, headers={"Cache-Control": "no-store"})
     _set_session_cookie(response, request, session, oidc_session_timeout(user) * 60, secure=True)
     return response

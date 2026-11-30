@@ -5,7 +5,7 @@ import ipaddress
 import os
 import secrets
 
-from app.oidc import OIDC_SESSION_PREFIX, oidc_enabled, oidc_manages
+from app.oidc import OIDC_SESSION_PREFIX, oidc_enabled, oidc_identity_for, oidc_manages, oidc_session_prefix
 
 try:
     from starlette.middleware.base import BaseHTTPMiddleware
@@ -322,10 +322,12 @@ def _get_valid_session_user(db, token: str | None):
     user = None
     if row.user_id:
         user = db.get(User, row.user_id)
-        if user and (not user.enabled or is_oidc != oidc_manages(user)):
-            _cache_session(token, now_ts, False, None)
-            return False, None
         if user:
+            identity = oidc_identity_for(user) if user.enabled else None
+            matches = token.startswith(oidc_session_prefix(identity)) if identity else not is_oidc
+            if not user.enabled or not matches:
+                _cache_session(token, now_ts, False, None)
+                return False, None
             _detach_user(db, user)
     if is_oidc:
         return user is not None, user
