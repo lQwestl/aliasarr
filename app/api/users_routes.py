@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.auth import allows_user_api_key
 from app.database import get_db
 from app.models.db import User
 from app.services.audit_service import log_audit
@@ -55,7 +56,7 @@ def _format_user(u: User, viewer: Optional[User] = None) -> dict[str, Any]:
     perms = u.permissions or {}
     if u.is_admin:
         perms = {perm: True for perm in ALL_PERMISSIONS}
-    can_use_api_key = bool(u.is_owner or u.is_admin or perms.get("use_api_key"))
+    can_use_api_key = allows_user_api_key(u)
     
     # Пользователи не могут видеть api-key друг друга, кроме главного администратора (is_owner)
     api_key_val = None

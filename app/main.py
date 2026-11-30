@@ -5,6 +5,7 @@ import datetime as dt
 import json
 import logging
 import os
+import secrets
 from typing import Any, Optional
 
 try:
@@ -21,6 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.orm import Session
+from starlette.middleware.sessions import SessionMiddleware
 
 from app.api import (
     audit_routes,
@@ -44,10 +46,11 @@ from app.api import (
     system_routes,
     users_routes,
 )
-from app.auth import ApiKeyMiddleware
+from app.auth import ApiKeyMiddleware, requires_login
 from app.version import VERSION as APP_VERSION
 from app.database import SessionLocal, init_db
 from app.models.db import Indexer, MetadataSource, MetadataSourceType, User
+from app.oidc import oidc_enabled
 from app.services.auto_search import run_wanted_search
 from app.services.custom_formats import seed_default_custom_formats
 from app.services.downloads_monitor import check_downloads
@@ -178,6 +181,13 @@ if _cors_origins:
         allow_headers=["X-Api-Key", "Content-Type"],
     )
 app.add_middleware(ApiKeyMiddleware)
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=secrets.token_urlsafe(32),
+    session_cookie="__Host-aliasarr_oidc",
+    max_age=300,
+    https_only=True,
+)
 
 
 _CONTENT_SECURITY_POLICY = "; ".join((
@@ -814,7 +824,7 @@ def wiki_page(request: Request):
     db = SessionLocal()
     try:
         settings = get_or_create_settings(db)
-        if settings.login_enabled:
+        if requires_login(settings):
             user = get_current_user_optional(request, db)
             if not user:
                 # Если включён вход по логину/паролю и пользователь не авторизован — перенаправляем на авторизацию
@@ -833,7 +843,7 @@ def wiki_page(request: Request):
             f'window.__ALIASARR_SETTINGS_LANG__ = {_script_json(lang)};'
             f'window.__ALIASARR_SETTINGS_THEME__ = {_script_json(theme)};'
         )
-        if not settings.login_enabled:
+        if not requires_login(settings):
             inject_script += f'window.__ALIASARR_BOOTSTRAP_KEY__ = {_script_json(settings.api_key)};'
         inject_script += '</script>'
         html = html.replace("</head>", inject_script + "</head>")
@@ -850,7 +860,7 @@ def api_docs_page(request: Request):
     try:
         settings = get_or_create_settings(db)
         user = None
-        if settings.login_enabled:
+        if requires_login(settings):
             user = get_current_user_optional(request, db)
             if not user:
                 return RedirectResponse(url="/?redirect=/api/docs", status_code=302)
@@ -868,7 +878,7 @@ def api_docs_page(request: Request):
             f'window.__ALIASARR_SETTINGS_LANG__ = {_script_json(lang)};'
             f'window.__ALIASARR_SETTINGS_THEME__ = {_script_json(theme)};'
         )
-        if not settings.login_enabled and getattr(settings, "api_key", None):
+        if not requires_login(settings) and getattr(settings, "api_key", None):
             inject_script += f'window.__ALIASARR_BOOTSTRAP_KEY__ = {_script_json(settings.api_key)};'
         elif user and getattr(user, "api_key", None):
             inject_script += f'window.__ALIASARR_BOOTSTRAP_KEY__ = {_script_json(user.api_key)};'
@@ -909,7 +919,14 @@ def root_redirect():
         with open(index_path, encoding="utf-8") as f:
             html = f.read()
 
-        if not settings.login_enabled:
+        if oidc_enabled():
+            html = html.replace(
+                "<!-- OIDC login -->",
+                '<a class="btn btn-secondary" href="/api/v1/auth/oidc/login" '
+                'data-i18n="login.btn_dex">Войти через Dex</a>',
+            )
+
+        if not requires_login(settings):
             # Браузер, обращающийся к серверу напрямую (тот же origin), и так имеет
             # полный доступ к контейнеру — не заставляем вручную вводить ключ,
             # который сервер и так знает. Если включён логин, ключ НЕ встраиваем:

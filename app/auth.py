@@ -5,6 +5,8 @@ import ipaddress
 import os
 import secrets
 
+from app.oidc import OIDC_SESSION_PREFIX, oidc_enabled, oidc_manages
+
 try:
     from starlette.middleware.base import BaseHTTPMiddleware
     from starlette.requests import Request
@@ -44,9 +46,21 @@ _PUBLIC_PATHS = frozenset((
     "/api/v1/auth/status",
     "/api/v1/auth/login",
     "/api/v1/auth/login-2fa",
+    "/api/v1/auth/oidc/login",
+    "/api/v1/auth/oidc/callback",
 ))
 # Совместимость для импортирующих старое внутреннее имя тестов и расширений.
 _PUBLIC_PATHS_PREFIXES = tuple(_PUBLIC_PATHS)
+
+
+def requires_login(settings) -> bool:
+    return oidc_enabled() or settings.login_enabled
+
+
+def allows_user_api_key(user) -> bool:
+    return not oidc_manages(user) and bool(
+        user.is_owner or user.is_admin or (user.permissions or {}).get("use_api_key")
+    )
 
 
 def _get_scope_path(request: Request) -> str:
@@ -284,6 +298,7 @@ def _detach_user(db, user) -> None:
 def _get_valid_session_user(db, token: str | None):
     if not token:
         return False, None
+    is_oidc = token.startswith(OIDC_SESSION_PREFIX)
     now_ts = time.time()
     cached = _SESSION_USER_CACHE.get(token)
     if cached and (now_ts - cached[0] < _SESSION_CACHE_TTL):
@@ -307,11 +322,13 @@ def _get_valid_session_user(db, token: str | None):
     user = None
     if row.user_id:
         user = db.get(User, row.user_id)
-        if user and not user.enabled:
+        if user and (not user.enabled or is_oidc != oidc_manages(user)):
             _cache_session(token, now_ts, False, None)
             return False, None
         if user:
             _detach_user(db, user)
+    if is_oidc:
+        return user is not None, user
     _cache_session(token, now_ts, True, user)
     return True, user
 
@@ -390,7 +407,8 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
         try:
             settings = get_or_create_settings(db)
             local_auth_bypass = bool(
-                settings.login_enabled
+                not oidc_enabled()
+                and settings.login_enabled
                 and getattr(settings, "auth_disabled_for_local_addresses", False)
                 and is_private_ip(get_client_ip(request))
                 and is_local_host_header(request.headers.get("Host"))
@@ -415,8 +433,7 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
                     else:
                         user_by_key = db.query(User).filter(User.api_key == provided_key, User.enabled == True).first()  # noqa: E712
                         if user_by_key:
-                            is_allowed = user_by_key.is_owner or user_by_key.is_admin or (user_by_key.permissions or {}).get("use_api_key", False)
-                            if not is_allowed:
+                            if not allows_user_api_key(user_by_key):
                                 forbidden_response = JSONResponse(
                                     {"error": "Использование API-ключа отключено для вашей учётной записи", "code": "api_key_forbidden"},
                                     status_code=403,
@@ -438,7 +455,7 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
                     user = owner
                     is_authenticated = owner is not None
                     browser_ambient_auth = True
-                elif settings.login_enabled:
+                elif requires_login(settings):
                     if is_page_request and path != "/openapi.json":
                         unauthorized_response = RedirectResponse(url="/", status_code=303)
                     else:

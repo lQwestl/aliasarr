@@ -8,9 +8,10 @@ from typing import Any, Callable, Optional
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app.auth import SESSION_COOKIE_NAME, _get_valid_session_user
+from app.auth import SESSION_COOKIE_NAME, _get_valid_session_user, allows_user_api_key
 from app.database import get_db
 from app.models.db import AppSettings, Session as SessionModel, User
+from app.oidc import OIDC_SESSION_PREFIX, oidc_enabled, oidc_manages
 from app.services.settings_service import get_or_create_settings, hash_password, verify_password
 
 logger = logging.getLogger(__name__)
@@ -243,7 +244,9 @@ def authenticate_user(db: Session, username: str, password: str) -> Optional[Use
     if not user:
         return None
 
-    if not user.enabled:
+    if not user.enabled or oidc_manages(user):
+        return None
+    if user.is_owner and oidc_enabled() and password == "admin":
         return None
 
     # 4. Проверка пароля пользователя
@@ -264,10 +267,20 @@ def authenticate_user(db: Session, username: str, password: str) -> Optional[Use
     return user
 
 
-def create_user_session(db: Session, user: User, request: Optional[Request] = None, is_local_permanent: bool = False) -> str:
+def oidc_session_timeout(user: User) -> int:
+    minutes = user.session_timeout_minutes or 60
+    return min(minutes, 60) if minutes > 0 else 60
+
+
+def create_user_session(
+    db: Session, user: User, request: Optional[Request] = None,
+    is_local_permanent: bool = False, *, oidc: bool = False,
+) -> str:
     """Создает запись сессии в БД и возвращает токен сессии."""
-    token = secrets.token_urlsafe(32)
-    if is_local_permanent:
+    token = (OIDC_SESSION_PREFIX if oidc else "") + secrets.token_urlsafe(32)
+    if oidc:
+        timeout_minutes = oidc_session_timeout(user)
+    elif is_local_permanent:
         # Для авторизованного пользователя в локальной сети сессия бессрочная (100 лет)
         timeout_minutes = 52560000
     else:
@@ -343,10 +356,11 @@ def get_current_user_optional(request: Request, db: Session = Depends(get_db)) -
         if keys_match(provided_key, settings.api_key):
             return ensure_master_admin(db)
         user_by_key = db.query(User).filter(User.api_key == provided_key, User.enabled == True).first()
-        if user_by_key:
-            is_allowed = user_by_key.is_owner or user_by_key.is_admin or (user_by_key.permissions or {}).get("use_api_key", False)
-            if is_allowed:
-                return user_by_key
+        if user_by_key and allows_user_api_key(user_by_key):
+            return user_by_key
+
+    if oidc_enabled():
+        return None
 
     settings = get_or_create_settings(db)
     if not settings.login_enabled:
