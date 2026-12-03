@@ -139,6 +139,14 @@ class KinoriumImportTest(unittest.IsolatedAsyncioTestCase):
             await self.adapter([httpx.Response(429, headers={"Retry-After": "600"})]).fetch(self.definition)
         self.assertGreaterEqual((failure.exception.retry_at - start).total_seconds(), 600)
 
+    async def test_rate_limit_in_successful_html_waits_before_retrying(self):
+        body = "<h1>Error 429</h1> Too Many Requests<br />Contact us: hello@kinorium.com"
+        start = datetime.now(timezone.utc)
+        with self.assertRaises(KinoriumError) as failure:
+            await self.adapter([httpx.Response(200, text=body)]).fetch(self.definition)
+        self.assertGreaterEqual((failure.exception.retry_at - start).total_seconds(), 15 * 60)
+        self.metadata.search.assert_not_awaited()
+
     async def test_series_with_missing_search_year_uses_premiere_date(self):
         self.metadata.search.side_effect = None
         self.metadata.search.return_value = [

@@ -202,18 +202,20 @@ class KinoriumAdapter:
 
     async def _html(self, http: httpx.AsyncClient, url: str, *, params=None) -> str:
         async with http.stream("GET", url, params=params) as response:
-            if response.status_code == 429:
+            if response.status_code not in (200, 429):
+                raise KinoriumError(f"Кинориум вернул HTTP {response.status_code}. Проверьте доступность списка")
+            body = bytearray()
+            if response.status_code == 200:
+                async for chunk in response.aiter_bytes(chunk_size=65_536):
+                    if len(body) + len(chunk) > MAX_PAGE_BYTES:
+                        raise KinoriumError("Страница Кинориума превысила допустимый размер")
+                    body.extend(chunk)
+            # Kinorium also serves its rate-limit page with a successful HTTP status.
+            if response.status_code == 429 or body[:256].lstrip().lower().startswith(b"<h1>error 429</h1>"):
                 raise KinoriumError(
                     "Кинориум временно ограничил запросы",
                     retry_at=_retry_at(response.headers.get("Retry-After", "")),
                 )
-            if response.status_code != 200:
-                raise KinoriumError(f"Кинориум вернул HTTP {response.status_code}. Проверьте доступность списка")
-            body = bytearray()
-            async for chunk in response.aiter_bytes(chunk_size=65_536):
-                if len(body) + len(chunk) > MAX_PAGE_BYTES:
-                    raise KinoriumError("Страница Кинориума превысила допустимый размер")
-                body.extend(chunk)
             return body.decode("utf-8", errors="replace")
 
     async def _collection(self, http: httpx.AsyncClient, url: str) -> list[Card]:
