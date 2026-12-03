@@ -87,7 +87,7 @@ class CollectionPage(HTMLParser):
         if tag == "div":
             self._divs += 1
             if {"collectionList", "filmList"} <= classes:
-                self._root, self.has_list = self._divs, True
+                self._root = self._divs
             card_id = re.fullmatch(r"movie_([1-9][0-9]*)", attrs.get("rel") or "")
             if self._root is not None and self._divs == self._root + 1 and "item" in classes and card_id:
                 self._card_depth = self._divs
@@ -143,6 +143,7 @@ class CollectionPage(HTMLParser):
                 self._card_depth = None
             if self._divs == self._root:
                 self._root = None
+                self.has_list = True
             self._divs -= 1
 
 
@@ -220,6 +221,7 @@ class KinoriumAdapter:
 
     async def _collection(self, http: httpx.AsyncClient, url: str) -> list[Card]:
         cards: dict[str, Card] = {}
+        read_count = 0
         total = None
         for number in range(1, MAX_ITEMS // PAGE_SIZE + 1):
             params = None if number == 1 else {"page": number}
@@ -230,13 +232,14 @@ class KinoriumAdapter:
                 total = page.total
                 if total > MAX_ITEMS:
                     raise KinoriumError(f"Список содержит {total} позиций. Предел импорта — {MAX_ITEMS}")
-            if page.total != total or len(page.cards) != min(PAGE_SIZE, total - len(cards)):
+            if page.total != total or len(page.cards) != min(PAGE_SIZE, total - read_count):
                 raise KinoriumError("Список Кинориума изменился или страница загрузилась не полностью")
+            if any(card.id in cards for card in page.cards):
+                raise KinoriumError("Карточки Кинориума повторились на разных страницах")
             for card in page.cards:
-                if card.id in cards:
-                    raise KinoriumError("Кинориум вернул повтор карточки при переходе по страницам")
-                cards[card.id] = card
-            if len(cards) == total:
+                cards.setdefault(card.id, card)
+            read_count += len(page.cards)
+            if read_count == total:
                 return list(cards.values())
         raise KinoriumError("Не удалось прочитать список Кинориума целиком")
 
@@ -252,6 +255,7 @@ class KinoriumAdapter:
         if not item.title or not item.year or not item.media_type:
             return replace(item, skip_reason="Кинориум не указал название, год или тип")
 
+        errors = []
         for source, client in self.sources.get(item.media_type, []):
             try:
                 candidates = await self._candidates(client, item, original)
@@ -277,24 +281,36 @@ class KinoriumAdapter:
                 )
             except KinoriumError:
                 raise
-            except (ValueError, RuntimeError, httpx.HTTPError):
-                continue
+            except (ValueError, RuntimeError, httpx.HTTPError) as exc:
+                errors.append(exc)
+        if errors:
+            deadlines = [
+                _retry_at(error.response.headers.get("Retry-After", ""))
+                for error in errors
+                if isinstance(error, httpx.HTTPStatusError) and error.response.status_code == 429
+            ]
+            raise KinoriumError(
+                "Не удалось получить данные из источников метаданных",
+                retry_at=max(deadlines, default=None),
+            ) from errors[-1]
         return replace(item, skip_reason="В источниках метаданных нет точного совпадения по названию, году и типу")
 
     async def _candidates(
         self, client: BaseMetadataClient, item: ImportListItem, original: str,
     ) -> list[Candidate]:
         matches: dict[str, Candidate] = {}
+        original_name = _normalize(original)
+        local_name = _normalize(item.title)
         for title in dict.fromkeys((original or item.title, item.title)):
             for match in await client.search(title):
                 if match.year not in (None, item.year) or match.content_type != item.media_type or not match.external_id:
                     continue
                 names = {_normalize(name) for name in (match.title, match.original_title, *match.titles_by_lang.values())}
                 strong = (
-                    _normalize(original) in names if original
-                    else _normalize(item.title) == _normalize(match.original_title)
+                    original_name == _normalize(match.original_title or match.title) if original_name
+                    else local_name == _normalize(match.original_title)
                 )
-                if strong or _normalize(item.title) in names:
+                if strong or local_name in names or (original_name and original_name in names):
                     known = matches.get(match.external_id)
                     details = known.details if known else None
                     if match.year is None and details is None:

@@ -204,7 +204,7 @@ def sync_import_list(
             raise HTTPException(409, "Включите список Кинориума перед синхронизацией")
         retry_at = kinorium_retry_at(db)
         if retry_at:
-            raise _kinorium_http_error(KinoriumError("Кинориум временно ограничил запросы", retry_at=retry_at))
+            raise _kinorium_http_error(KinoriumError("Импорт Кинориума временно отложен", retry_at=retry_at))
     task = task_manager.enqueue(
         "import_list_sync",
         f"Синхронизация списка «{row.name}»",

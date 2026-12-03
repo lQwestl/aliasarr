@@ -280,7 +280,7 @@ async def run_import_list(
             raise KinoriumError("Список Кинориума отключён")
         retry_at = kinorium_retry_at(db)
         if retry_at:
-            raise KinoriumError("Кинориум временно ограничил запросы", retry_at=retry_at)
+            raise KinoriumError("Импорт Кинориума временно отложен", retry_at=retry_at)
     if adapters is None:
         adapters = build_default_adapters()
         if definition.source == ImportListSource.KINORIUM:
