@@ -22,11 +22,13 @@ class ImportListSource(str, Enum):
     TMDB_LIST = "tmdb_list"
     TMDB_PERSON = "tmdb_person"
     TRAKT_LIST = "trakt_list"
+    KINORIUM = "kinorium"
 
 
 class ImportAction(str, Enum):
     ADD = "add"
     EXISTS = "exists"
+    SKIP = "skip"
 
 
 class ImportListSyncCancelled(RuntimeError):
@@ -84,6 +86,9 @@ class MediaIdentity:
     tmdb_id: int | None = None
     imdb_id: str | None = None
     trakt_id: int | None = None
+    tvdb_id: int | None = None
+    metadata_source: str | None = None
+    metadata_id: str | None = None
 
     @property
     def keys(self) -> frozenset[tuple[str, str, str]]:
@@ -95,6 +100,10 @@ class MediaIdentity:
             keys.add((media_type, "imdb", self.imdb_id.strip().casefold()))
         if self.trakt_id is not None:
             keys.add((media_type, "trakt", str(self.trakt_id)))
+        if self.tvdb_id is not None:
+            keys.add((media_type, "tvdb", str(self.tvdb_id)))
+        if self.metadata_source and self.metadata_id:
+            keys.add((media_type, f"metadata:{self.metadata_source}", self.metadata_id))
         normalized_title = _normalize_title(self.title)
         if normalized_title:
             keys.add((media_type, "title", f"{normalized_title}\0{self.year or 0}"))
@@ -107,6 +116,17 @@ class ImportListItem(MediaIdentity):
     source_item_id: str = ""
     overview: str | None = None
     poster_path: str | None = None
+    skip_reason: str | None = None
+
+
+def same_kinorium_title(left: MediaIdentity, right: MediaIdentity) -> bool:
+    """Use title/year only when comparable IDs do not contradict the match."""
+    left_keys, right_keys = left.keys, right.keys
+    if any(key[1] != "title" for key in left_keys & right_keys):
+        return True
+    left_ids = {key[:2] for key in left_keys if key[1] != "title"}
+    right_ids = {key[:2] for key in right_keys if key[1] != "title"}
+    return not (left_ids & right_ids) and bool(left_keys & right_keys)
 
 
 @dataclass(frozen=True)
@@ -280,16 +300,23 @@ class ImportListService:
         if adapter is None:
             raise ValueError(f"no adapter registered for {definition.source.value}")
         fetched, invalid_count = await adapter.fetch(definition)
-        unique_items, duplicate_count = deduplicate_items(fetched)
+        skipped = [item for item in fetched if item.skip_reason]
+        unique_items, duplicate_count = deduplicate_items(item for item in fetched if not item.skip_reason)
         existing = await self.target.list_identities()
         existing_keys = set().union(*(identity.keys for identity in existing)) if existing else set()
+
+        def already_added(item: ImportListItem) -> bool:
+            if item.source == ImportListSource.KINORIUM:
+                return any(same_kinorium_title(item, identity) for identity in existing)
+            return bool(item.keys & existing_keys)
+
         entries = tuple(
             ImportPreviewEntry(
                 item=item,
-                action=ImportAction.EXISTS if item.keys & existing_keys else ImportAction.ADD,
+                action=ImportAction.EXISTS if already_added(item) else ImportAction.ADD,
             )
             for item in unique_items
-        )
+        ) + tuple(ImportPreviewEntry(item, ImportAction.SKIP) for item in skipped)
         return ImportListPreview(
             list_id=definition.id,
             entries=entries,
@@ -383,7 +410,10 @@ def deduplicate_items(items: Iterable[ImportListItem]) -> tuple[tuple[ImportList
     source_items = list(items)
     merged: list[ImportListItem] = []
     for item in sorted(source_items, key=_item_sort_key):
-        duplicate_indexes = [index for index, other in enumerate(merged) if item.keys & other.keys]
+        duplicate_indexes = [
+            index for index, other in enumerate(merged)
+            if (same_kinorium_title(item, other) if item.source == ImportListSource.KINORIUM else item.keys & other.keys)
+        ]
         if not duplicate_indexes:
             merged.append(item)
         else:
@@ -406,6 +436,9 @@ def _merge_item(primary: ImportListItem, secondary: ImportListItem) -> ImportLis
         tmdb_id=primary.tmdb_id if primary.tmdb_id is not None else secondary.tmdb_id,
         imdb_id=primary.imdb_id or secondary.imdb_id,
         trakt_id=primary.trakt_id if primary.trakt_id is not None else secondary.trakt_id,
+        tvdb_id=primary.tvdb_id if primary.tvdb_id is not None else secondary.tvdb_id,
+        metadata_source=primary.metadata_source or secondary.metadata_source,
+        metadata_id=primary.metadata_id or secondary.metadata_id,
         overview=primary.overview or secondary.overview,
         poster_path=primary.poster_path or secondary.poster_path,
     )

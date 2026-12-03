@@ -3786,12 +3786,12 @@
         </div>
 
         <div class="settings-section-card">
-          <div class="settings-card-header"><div class="settings-card-header-left"><div class="settings-card-icon-badge"><i data-lucide="list-plus"></i></div><div class="settings-card-title-wrap"><h3>Списки импорта</h3><p class="subtitle">TMDb List, фильмы персоны TMDb и пользовательские списки Trakt</p></div></div></div>
+          <div class="settings-card-header"><div class="settings-card-header-left"><div class="settings-card-icon-badge"><i data-lucide="list-plus"></i></div><div class="settings-card-title-wrap"><h3>Списки импорта</h3><p class="subtitle">Списки TMDb, Trakt и Кинориума</p></div></div></div>
           <div class="form-grid-modern">
             <div class="settings-field-group"><label class="settings-field-label">Название</label><input id="import-list-name" class="input" placeholder="Мой список"></div>
-            <div class="settings-field-group"><label class="settings-field-label">Источник</label><select id="import-list-source" class="input" onchange="toggleImportListUsername()"><option value="tmdb_list">TMDb List</option><option value="tmdb_person">TMDb Person</option><option value="trakt_list">Trakt List</option></select></div>
-            <div class="settings-field-group"><label class="settings-field-label">ID / slug списка</label><input id="import-list-source-id" class="input mono"></div>
-            <div class="settings-field-group"><label class="settings-field-label">API key</label><input id="import-list-api-key" class="input mono" type="password"></div>
+            <div class="settings-field-group"><label class="settings-field-label" for="import-list-source">Источник</label><select id="import-list-source" class="input" onchange="updateImportListFields()"><option value="tmdb_list">TMDb List</option><option value="tmdb_person">TMDb Person</option><option value="trakt_list">Trakt List</option><option value="kinorium">Кинориум</option></select></div>
+            <div class="settings-field-group"><label class="settings-field-label" id="import-list-source-id-label" for="import-list-source-id">ID / slug списка</label><input id="import-list-source-id" class="input mono"></div>
+            <div class="settings-field-group" id="import-list-api-key-wrap"><label class="settings-field-label">API key</label><input id="import-list-api-key" class="input mono" type="password"></div>
             <div class="settings-field-group" id="import-list-username-wrap" style="display:none"><label class="settings-field-label">Trakt username</label><input id="import-list-username" class="input"></div>
             <div class="settings-field-group"><label class="settings-field-label">Интервал, мин</label><input id="import-list-interval" class="input" type="number" min="1" value="360"></div>
             <label class="switch-toggle"><input id="import-list-movies" type="checkbox" checked><span class="switch-slider"></span><span class="switch-title">Фильмы</span></label>
