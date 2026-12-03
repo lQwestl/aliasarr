@@ -23,6 +23,12 @@ ACTIVE_STATUSES = ("queued", "running")
 TERMINAL_STATUSES = ("completed", "failed", "cancelled")
 
 
+class TaskRetryAfter(RuntimeError):
+    def __init__(self, message: str, retry_at: dt.datetime):
+        super().__init__(message)
+        self.retry_at = retry_at
+
+
 class Task:
     """Detached task snapshot whose mutations are persisted by its manager."""
 
@@ -756,6 +762,9 @@ class TaskManager:
                 task.id, "Выполнение остановлено при завершении Aliasarr"
             )
             raise
+        except TaskRetryAfter as exc:
+            delay = (exc.retry_at - dt.datetime.now(dt.timezone.utc)).total_seconds()
+            self._retry_claimed(task.id, str(exc), delay_seconds=delay)
         except Exception as exc:
             delay = min(300.0, float(2 ** max(0, task.attempts - 1)))
             self._retry_claimed(task.id, str(exc), delay_seconds=delay)

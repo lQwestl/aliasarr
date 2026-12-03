@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from email.utils import format_datetime
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -8,7 +9,9 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.db import ImportList, User
-from app.services.import_list_runtime import run_import_list
+from app.services.import_list_runtime import kinorium_retry_at, run_import_list
+from app.services.import_lists import ImportListSource
+from app.services.kinorium_import import KinoriumError, kinorium_list_url
 from app.services.task_manager import task_manager
 from app.services.user_service import get_current_user, require_permission
 
@@ -18,7 +21,7 @@ router = APIRouter(prefix="/api/v1/import-lists", tags=["import-lists"])
 
 class ImportListPayload(BaseModel):
     name: str = Field(min_length=1, max_length=200)
-    source: Literal["tmdb_list", "tmdb_person", "trakt_list"]
+    source: Literal["tmdb_list", "tmdb_person", "trakt_list", "kinorium"]
     source_id: str = Field(min_length=1, max_length=500)
     api_key: Optional[str] = None
     username: Optional[str] = None
@@ -62,6 +65,11 @@ class ImportListOut(BaseModel):
     has_access_token: bool = False
 
 
+class KinoriumImportState(BaseModel):
+    enabled: Optional[bool] = None
+    search_on_add: Optional[bool] = None
+
+
 def _out(row: ImportList) -> dict:
     return {
         **{field: getattr(row, field) for field in ImportListOut.model_fields if hasattr(row, field)},
@@ -75,12 +83,25 @@ def _apply(row: ImportList, payload: ImportListPayload, *, preserve_secrets: boo
     values = payload.model_dump()
     values["name"] = values["name"].strip()
     values["source_id"] = values["source_id"].strip()
+    is_kinorium = payload.source == ImportListSource.KINORIUM.value
+    if is_kinorium:
+        try:
+            values["source_id"] = kinorium_list_url(values["source_id"])
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        values.update(api_key=None, access_token=None, username=None, monitored=payload.search_on_add)
     if values["source"] == "trakt_list" and not (values.get("username") or "").strip():
         raise HTTPException(422, "Для списка Trakt требуется username")
     for field, value in values.items():
-        if preserve_secrets and field in {"api_key", "access_token"} and value is None:
+        if preserve_secrets and not is_kinorium and field in {"api_key", "access_token"} and value is None:
             continue
         setattr(row, field, value)
+
+
+def _kinorium_http_error(exc: KinoriumError) -> HTTPException:
+    if exc.retry_at:
+        return HTTPException(429, str(exc), headers={"Retry-After": format_datetime(exc.retry_at, usegmt=True)})
+    return HTTPException(502, str(exc))
 
 
 @router.get("", response_model=list[ImportListOut], summary="Списки автоматического импорта")
@@ -96,6 +117,8 @@ def create_import_list(
 ):
     row = ImportList()
     _apply(row, payload, preserve_secrets=False)
+    if row.source == ImportListSource.KINORIUM.value:
+        row.enabled = False
     db.add(row)
     db.commit()
     db.refresh(row)
@@ -113,6 +136,26 @@ def update_import_list(
     if row is None:
         raise HTTPException(404, "Import list not found")
     _apply(row, payload, preserve_secrets=True)
+    db.commit()
+    db.refresh(row)
+    return _out(row)
+
+
+@router.patch("/{list_id}", response_model=ImportListOut, summary="Изменить режим импорта Кинориума")
+def update_kinorium_import_state(
+    list_id: int,
+    payload: KinoriumImportState,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("manage_library")),
+):
+    row = db.get(ImportList, list_id)
+    if row is None or row.source != ImportListSource.KINORIUM.value:
+        raise HTTPException(404, "Список Кинориума не найден")
+    if payload.enabled is not None:
+        row.enabled = payload.enabled
+    if payload.search_on_add is not None:
+        row.search_on_add = payload.search_on_add
+        row.monitored = payload.search_on_add
     db.commit()
     db.refresh(row)
     return _out(row)
@@ -141,7 +184,10 @@ async def preview_import_list(
     row = db.get(ImportList, list_id)
     if row is None:
         raise HTTPException(404, "Import list not found")
-    return await run_import_list(db, row, dry_run=True)
+    try:
+        return await run_import_list(db, row, dry_run=True)
+    except KinoriumError as exc:
+        raise _kinorium_http_error(exc) from exc
 
 
 @router.post("/{list_id}/sync", summary="Синхронизировать список импорта")
@@ -153,6 +199,12 @@ def sync_import_list(
     row = db.get(ImportList, list_id)
     if row is None:
         raise HTTPException(404, "Import list not found")
+    if row.source == ImportListSource.KINORIUM.value:
+        if not row.enabled:
+            raise HTTPException(409, "Включите список Кинориума перед синхронизацией")
+        retry_at = kinorium_retry_at(db)
+        if retry_at:
+            raise _kinorium_http_error(KinoriumError("Кинориум временно ограничил запросы", retry_at=retry_at))
     task = task_manager.enqueue(
         "import_list_sync",
         f"Синхронизация списка «{row.name}»",

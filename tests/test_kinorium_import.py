@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timezone
+from html import escape
+import unittest
+from unittest.mock import AsyncMock, patch
+
+import httpx
+
+from app.services.import_lists import ImportListDefinition, ImportListSource
+from app.services.kinorium_import import KinoriumAdapter, KinoriumError, kinorium_list_url
+from app.services.metadata import MetadataResult, MetadataShowDetails
+
+
+LIST_URL = "https://ru.kinorium.com/user/1/collection/movie/2/"
+
+
+def card(id_, title, original, year, kind="Фильм"):
+    serial = '<span class="status-list__serial_text">Сериал</span>' if kind == "Сериал" else ""
+    return (
+        f'<div class="item" rel="movie_{id_}">'
+        f'<img class="movie-list-poster" alt="{kind} «{escape(title)}»">'
+        f'<span class="title">{escape(title)}</span>{serial}'
+        f'<span class="filmList__small-text">{escape(original)}, {year}</span></div>'
+    )
+
+
+def page(total, *cards):
+    return (
+        '<a href="/user/1/collection/movie/2/" class="clearfix active nolink">'
+        f'<span class="counter">{total}</span></a>'
+        f'<div class="collectionList filmList">{"".join(cards)}</div>'
+    )
+
+
+class KinoriumImportTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.definition = ImportListDefinition(1, "Watch", ImportListSource.KINORIUM, LIST_URL)
+        self.metadata = AsyncMock()
+        self.metadata.search.side_effect = self.search
+        self.metadata.get_details.side_effect = self.details
+
+    async def search(self, query):
+        data = {
+            "Arrival": ("movie:7", "Прибытие", 2016, "movie"),
+            "Severance": ("tv:7", "Разделение", 2022, "series"),
+        }
+        if query not in data:
+            return []
+        id_, title, year, kind = data[query]
+        return [MetadataResult(id_, title, year, content_type=kind, original_title=query)]
+
+    async def details(self, id_):
+        return MetadataShowDetails(id_, id_, tmdb_id=7)
+
+    def adapter(self, pages):
+        transport = httpx.MockTransport(lambda request: pages.pop(0))
+        return KinoriumAdapter(
+            {"movie": [("tmdb", self.metadata)], "series": [("tmdb", self.metadata)]},
+            self.metadata, transport=transport,
+        )
+
+    def test_url_normalized_and_other_hosts_rejected(self):
+        self.assertEqual(kinorium_list_url("https://ru.kinorium.com/user/1/collection/2"), LIST_URL)
+        for url in ("http://ru.kinorium.com/user/1/collection/2/", "https://example.com/user/1/collection/2/",
+                    LIST_URL + "?page=2", "https://name@ru.kinorium.com/user/1/collection/2/"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                kinorium_list_url(url)
+
+    async def test_mixed_page_and_unmatched_entry(self):
+        response = httpx.Response(200, text=page(3,
+            card(10, "Прибытие", "Arrival", 2016),
+            card(11, "Разделение", "Severance", 2022, "Сериал"),
+            card(12, "Неизвестный", "Unknown Title", 2020),
+        ))
+        items, invalid = await self.adapter([response]).fetch(self.definition)
+        self.assertEqual(invalid, 0)
+        self.assertEqual([(item.media_type, item.tmdb_id) for item in items], [
+            ("movie", 7), ("series", 7), ("movie", None),
+        ])
+        self.assertTrue(items[-1].skip_reason)
+
+    async def test_ambiguous_candidates_do_not_import(self):
+        self.metadata.search.side_effect = None
+        self.metadata.search.return_value = [
+            MetadataResult("movie:7", "Arrival", 2016, content_type="movie"),
+            MetadataResult("movie:8", "Arrival", 2016, content_type="movie"),
+        ]
+        # Without credits on both sides, neither candidate can be confirmed.
+        response = httpx.Response(200, text=page(1, card(10, "Прибытие", "Arrival", 2016)))
+        items, _ = await self.adapter([response, httpx.Response(200, text="<html></html>")]).fetch(self.definition)
+        self.assertTrue(items[0].skip_reason)
+
+    async def test_missing_page_does_not_resolve_or_import_anything(self):
+        first = page(51, *(card(i, "Прибытие", "Arrival", 2016) for i in range(1, 51)))
+        with self.assertRaises(KinoriumError):
+            await self.adapter([httpx.Response(200, text=first), httpx.Response(404)]).fetch(self.definition)
+        self.metadata.search.assert_not_awaited()
+
+    async def test_empty_list_and_login_page_are_distinct(self):
+        self.assertEqual(await self.adapter([httpx.Response(200, text=page(0))]).fetch(self.definition), ([], 0))
+        with self.assertRaises(KinoriumError):
+            await self.adapter([httpx.Response(200, text="<html>Login</html>")]).fetch(self.definition)
+
+    async def test_second_page_is_read_when_counter_exceeds_page_size(self):
+        first = page(51, *(card(i, "Прибытие", "Arrival", 2016) for i in range(1, 51)))
+        last = page(51, card(51, "Разделение", "Severance", 2022, "Сериал"))
+        with patch("app.services.kinorium_import.asyncio.wait_for", wraps=asyncio.wait_for) as wait:
+            items, _ = await self.adapter([
+                httpx.Response(200, text=first), httpx.Response(200, text=last),
+            ]).fetch(self.definition)
+        self.assertGreater(wait.await_args_list[-1].kwargs["timeout"], 240)
+        self.assertEqual(len(items), 51)
+        self.assertEqual(items[-1].media_type, "series")
+
+    async def test_film_director_disambiguates_same_title_and_year(self):
+        self.metadata.search.side_effect = None
+        self.metadata.search.return_value = [
+            MetadataResult("movie:7", "Arrival", 2016, content_type="movie"),
+            MetadataResult("movie:8", "Arrival", 2016, content_type="movie"),
+        ]
+        self.metadata.get_details.side_effect = [
+            MetadataShowDetails("movie:7", "Arrival", tmdb_id=7),
+            MetadataShowDetails("movie:8", "Arrival", tmdb_id=8),
+        ]
+        self.metadata.get_credit_names.side_effect = [
+            (["A Director"], []), (["Denis Villeneuve"], []),
+        ]
+        credits = '<script type="application/ld+json">{"director":[{"additionalName":"Denis Villeneuve"}]}</script>'
+        response = httpx.Response(200, text=page(1, card(10, "Прибытие", "Arrival", 2016)))
+        items, _ = await self.adapter([response, httpx.Response(200, text=credits)]).fetch(self.definition)
+        self.assertEqual(items[0].tmdb_id, 8)
+        self.assertIsNone(items[0].skip_reason)
+
+    async def test_rate_limit_exposes_retry_after(self):
+        start = datetime.now(timezone.utc)
+        with self.assertRaises(KinoriumError) as failure:
+            await self.adapter([httpx.Response(429, headers={"Retry-After": "600"})]).fetch(self.definition)
+        self.assertGreaterEqual((failure.exception.retry_at - start).total_seconds(), 600)
+
+    async def test_series_with_missing_search_year_uses_premiere_date(self):
+        self.metadata.search.side_effect = None
+        self.metadata.search.return_value = [
+            MetadataResult("tvdb:348443", "Gentleman Jack", None, content_type="series"),
+        ]
+        self.metadata.get_details.side_effect = None
+        self.metadata.get_details.return_value = MetadataShowDetails(
+            "tvdb:348443", "Gentleman Jack", premiere_date="2019-04-22", tvdb_id=348443,
+        )
+        response = httpx.Response(200, text=page(1, card(1, "Джентльмен Джек", "Gentleman Jack", 2019, "Сериал")))
+        items, _ = await self.adapter([response]).fetch(self.definition)
+        self.assertEqual(items[0].tvdb_id, 348443)
+        self.metadata.get_details.assert_awaited_once_with("tvdb:348443")
+
+    async def test_translated_title_without_original_requires_corroboration(self):
+        self.metadata.search.side_effect = None
+        self.metadata.search.return_value = [
+            MetadataResult("movie:7", "Прибытие", 2016, content_type="movie", original_title="Arrival"),
+        ]
+        html = page(1, card(10, "Прибытие", "Arrival", 2016).replace("Arrival, 2016", "2016"))
+        items, _ = await self.adapter([
+            httpx.Response(200, text=html), httpx.Response(200, text="<html>Unknown director</html>"),
+        ]).fetch(self.definition)
+        self.assertIsNone(items[0].tmdb_id)
+        self.assertTrue(items[0].skip_reason)

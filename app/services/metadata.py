@@ -836,6 +836,16 @@ class TMDBClient(BaseMetadataClient):
             ))
         return results
 
+    async def get_credit_names(self, media_type: str, tmdb_id: int) -> tuple[list[str], list[str]]:
+        kind = "movie" if media_type == "movie" else "tv"
+        async with httpx.AsyncClient(timeout=15) as client:
+            response = await client.get(f"{self.BASE_URL}/{kind}/{tmdb_id}/credits", headers=self._headers())
+            response.raise_for_status()
+            credits = response.json()
+        directors = [person["name"] for person in credits.get("crew", []) if person.get("job") == "Director" and person.get("name")]
+        actors = [person["name"] for person in credits.get("cast", []) if person.get("name")]
+        return directors, actors
+
     async def get_details(self, external_id: str) -> MetadataShowDetails:
         """external_id: «tv:12345» или «movie:67890» или просто «12345» (TV по умолчанию)."""
         if ":" in external_id:
