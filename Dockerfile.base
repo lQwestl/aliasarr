@@ -1,5 +1,5 @@
 # --- Этап сборки: SQLite из исходников -------------------------------------
-FROM python:3.11-slim AS sqlite-build
+FROM python:3.15-slim AS sqlite-build
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
@@ -27,7 +27,7 @@ assert digest == expected, f'SQLite archive checksum mismatch: {digest} != {expe
 
 
 # --- Итоговый базовый образ --------------------------------------------------
-FROM python:3.11-slim
+FROM python:3.15-slim
 
 WORKDIR /app
 
