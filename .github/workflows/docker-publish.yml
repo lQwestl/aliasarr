@@ -1,19 +1,17 @@
 name: Docker Publish
 
 on:
-  push:
-    branches: [ "main", "feature/**" ]
-    tags: [ "v*.*.*" ]
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
-      - ".agents/**"
-      - ".gitignore"
-      - "LICENSE"
+  workflow_call:
+    inputs:
+      skip_tests:
+        description: "Skip unit tests when already executed by caller CI workflow"
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: docker-publish-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -21,10 +19,13 @@ env:
 
 jobs:
   test:
-    # Образ публикуется только из кода, прошедшего тесты: раньше в latest
-    # уходила любая сборка main, даже с упавшим тестом.
+    # При запуске из CI-воркфлоу юнит-тесты уже пройдены (матрица 3.10–3.12).
+    # При ручном запуске workflow_dispatch тесты выполняются здесь перед сборкой.
     name: Run Unit Tests
+    if: ${{ !inputs.skip_tests }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -37,7 +38,6 @@ jobs:
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
           pip install -r requirements.txt
 
       - name: Run test suite
@@ -46,6 +46,7 @@ jobs:
   build-and-push:
     name: Build and Push Docker Image
     needs: test
+    if: ${{ always() && !cancelled() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -84,6 +85,8 @@ jobs:
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=ref,event=branch
             type=ref,event=tag
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
             type=sha
 
       - name: Check and Ensure Base Image
@@ -114,6 +117,7 @@ jobs:
           latest_tag = f"{base_repo}:latest"
           feature_tag = f"{base_repo}:feature-amd64"
           required = {"linux/amd64", "linux/arm64"} if multi_arch else {"linux/amd64"}
+          cache_tag = "buildcache" if multi_arch else "buildcache-feature"
 
           def has_platforms(ref: str) -> bool:
               proc = subprocess.run(
@@ -189,6 +193,7 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"base_tag={selected_tag}\n")
               out.write(f"push_tags={push_tags}\n")
+              out.write(f"cache_tag={cache_tag}\n")
               out.write(f"need_base_build={'true' if need_build else 'false'}\n")
           PY
 
@@ -202,9 +207,10 @@ jobs:
           push: true
           tags: ${{ steps.base.outputs.push_tags }}
           cache-from: |
+            type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-base:buildcache-feature
             type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-base:buildcache
             type=gha
-          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-base:buildcache,mode=max
+          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-base:${{ steps.base.outputs.cache_tag }},mode=max
 
       - name: Build local image for smoke test
         uses: docker/build-push-action@v5
@@ -216,25 +222,78 @@ jobs:
             BASE_IMAGE=${{ steps.base.outputs.base_tag }}
             COMMIT_HASH=${{ github.sha }}
           cache-from: |
+            type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-feature
             type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache
             type=gha
 
       - name: Run container smoke test
         run: |
-          docker run -d --name smoke-test -p 8989:8989 aliasarr-smoke:test
+          docker volume create smoke-cfg >/dev/null
+          cleanup() {
+            docker rm -f smoke-test >/dev/null 2>&1 || true
+            docker volume rm -f smoke-cfg >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker run -d --name smoke-test \
+            -e PUID=1000 -e PGID=1000 \
+            -v smoke-cfg:/config \
+            -p 8989:8989 \
+            aliasarr-smoke:test
+
+          READY=false
           for i in {1..30}; do
-            if curl -fsS http://127.0.0.1:8989/api/v1/health > /dev/null 2>&1; then
-              echo ">>> Container health check passed successfully!"
-              docker logs smoke-test
-              docker rm -f smoke-test
-              exit 0
+            if curl -fsS http://127.0.0.1:8989/api/v1/health | grep -q '"ok"'; then
+              READY=true
+              break
             fi
             sleep 1
           done
-          echo ">>> ERROR: Container health check failed to respond after 30s!"
-          docker logs smoke-test
-          docker rm -f smoke-test
-          exit 1
+
+          if [ "$READY" != "true" ]; then
+            echo ">>> ERROR: Container health check failed to respond after 30s!"
+            docker logs smoke-test
+            exit 1
+          fi
+
+          curl -fsS -o /dev/null http://127.0.0.1:8989/
+          curl -fsS -o /dev/null http://127.0.0.1:8989/wiki
+          curl -fsS -o /dev/null http://127.0.0.1:8989/api/docs
+          docker exec -i smoke-test sh <<'EOF'
+            set -e
+            test -f /config/aliasarr.db
+            test "$(stat -c '%u:%g' /config/aliasarr.db)" = "1000:1000"
+            mkvmerge --version >/dev/null
+            ffmpeg -version >/dev/null
+            python3 -c 'import sqlite3; v = sqlite3.sqlite_version; print("SQLite:", v); assert v.startswith("3.53"), v'
+          EOF
+          echo ">>> Container smoke test passed successfully!"
+          docker logs smoke-test | tail -n 30
+
+      - name: Scan container image for vulnerabilities (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: aliasarr-smoke:test
+          format: table
+          output: trivy-report.txt
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          exit-code: "0"
+
+      - name: Publish Trivy report and cleanup smoke image
+        if: always()
+        run: |
+          if [ -f trivy-report.txt ]; then
+            cat trivy-report.txt
+            {
+              echo "### Trivy Container Scan (CRITICAL / HIGH, fixable)"
+              echo '```text'
+              head -n 200 trivy-report.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            rm -f trivy-report.txt
+          fi
+          docker image rm -f aliasarr-smoke:test >/dev/null 2>&1 || true
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v5
@@ -248,6 +307,7 @@ jobs:
             BASE_IMAGE=${{ steps.base.outputs.base_tag }}
             COMMIT_HASH=${{ github.sha }}
           cache-from: |
+            type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-feature
             type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache
             type=gha
-          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache,mode=max
+          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.base.outputs.cache_tag }},mode=max

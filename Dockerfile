@@ -29,6 +29,12 @@ ENV COMMIT_HASH=${COMMIT_HASH}
 
 EXPOSE 8989
 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD curl -fsS "http://127.0.0.1:${PORT:-8989}/api/v1/health" \
+   || curl -fsSk "https://127.0.0.1:${PORT:-9898}/api/v1/health" \
+   || curl -fsSk "https://127.0.0.1:${PORT:-8989}/api/v1/health" \
+   || exit 1
+
 # Процесс запускается от PUID:PGID (по умолчанию 1000:1000), а не от root.
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["python", "run.py"]

@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [ "main", "feature/**" ]
+    tags: [ "v*.*.*" ]
     paths-ignore:
       - "**.md"
       - "docs/**"
@@ -17,6 +18,7 @@ on:
       - ".agents/**"
       - ".gitignore"
       - "LICENSE"
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -26,9 +28,76 @@ jobs:
   static-checks:
     name: Lint & Static Checks
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      docker_changed: ${{ steps.changes.outputs.docker_changed }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect Docker-relevant changes
+        id: changes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+          CURRENT_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import subprocess
+
+          event = os.environ.get("EVENT_NAME", "")
+          ref = os.environ.get("REF_NAME", "")
+          before = os.environ.get("BEFORE_SHA", "")
+          current = os.environ.get("CURRENT_SHA", "HEAD")
+
+          def is_docker_path(path: str) -> bool:
+              prefixes = ("app/", "web/")
+              exact = {
+                  "Dockerfile",
+                  "Dockerfile.base",
+                  "docker-entrypoint.sh",
+                  "requirements.txt",
+                  "run.py",
+                  ".dockerignore",
+                  ".github/workflows/docker-publish.yml",
+                  ".github/workflows/docker-base.yml",
+              }
+              return path in exact or path.startswith(prefixes)
+
+          changed = True
+          if event == "pull_request":
+              changed = False
+          elif event == "workflow_dispatch" or ref.startswith("refs/tags/v"):
+              changed = True
+          elif event == "push":
+              base_rev = ""
+              zero = "0" * 40
+              if before and before != zero:
+                  check = subprocess.run(["git", "cat-file", "-e", f"{before}^{{commit}}"], capture_output=True)
+                  if check.returncode == 0:
+                      base_rev = before
+              if not base_rev and ref != "refs/heads/main":
+                  mb = subprocess.run(["git", "merge-base", "origin/main", current], capture_output=True, text=True)
+                  if mb.returncode == 0 and mb.stdout.strip():
+                      base_rev = mb.stdout.strip()
+              if base_rev:
+                  diff = subprocess.run(
+                      ["git", "diff", "--name-only", base_rev, current],
+                      capture_output=True, text=True, check=True,
+                  )
+                  files = [line.strip() for line in diff.stdout.splitlines() if line.strip()]
+                  changed = any(is_docker_path(f) for f in files)
+                  print("Changed files:", files)
+
+          print("docker_changed=", "true" if changed else "false")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"docker_changed={'true' if changed else 'false'}\n")
+          PY
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -41,15 +110,14 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Validate Frontend JavaScript Syntax
+      - name: Validate Frontend JS & Documentation Integrity
         run: |
           node --check web/js/app.js web/js/features/automation-settings.js
+          python scripts/check_docs.py
 
       - name: Install dependencies & security tools
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install ruff==0.13.0 pip-audit==2.8.0
+          pip install -r requirements.txt ruff==0.13.0 pip-audit==2.8.0
 
       - name: Check critical Python errors
         run: |
@@ -63,6 +131,8 @@ jobs:
     name: Run Unit Tests (Python ${{ matrix.python-version }})
     needs: static-checks
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     strategy:
       matrix:
         python-version: ["3.10", "3.11", "3.12"]
@@ -79,9 +149,20 @@ jobs:
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
           pip install -r requirements.txt
 
       - name: Run test suite
         run: |
           python scripts/run_tests.py
+
+  publish-docker:
+    name: Docker Publish
+    needs: [static-checks, test]
+    if: github.event_name != 'pull_request' && needs.static-checks.outputs.docker_changed == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker-publish.yml
+    with:
+      skip_tests: true
+    secrets: inherit

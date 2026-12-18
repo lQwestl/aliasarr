@@ -10,16 +10,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Сборка и установка новейшей оптимизированной версии SQLite 3.53.4 из исходников
 ARG SQLITE_YEAR=2026
 ARG SQLITE_VERSION=3530400
-ARG SQLITE_SHA3_256=""
+ARG SQLITE_SHA3_256="454e45f61c6bd75b7420e7190732dea03ce6639c63ada47bbc592f67fc340338"
 RUN mkdir -p /tmp/sqlite && cd /tmp/sqlite && \
     curl -fsSL "https://www.sqlite.org/${SQLITE_YEAR}/sqlite-autoconf-${SQLITE_VERSION}.tar.gz" -o sqlite.tar.gz && \
     python3 -c "import hashlib, sys; \
 digest = hashlib.sha3_256(open('sqlite.tar.gz', 'rb').read()).hexdigest(); \
 expected = '${SQLITE_SHA3_256}'.strip().lower(); \
 print('>>> sqlite.tar.gz SHA3-256:', digest); \
-sys.exit(0) if not expected else None; \
-sys.exit(0 if digest == expected else 'SQLite archive checksum mismatch')" && \
-    if [ -z "${SQLITE_SHA3_256}" ]; then echo ">>> WARNING: SQLITE_SHA3_256 is not set, archive integrity was not verified"; fi && \
+assert expected, 'SQLITE_SHA3_256 build arg must not be empty'; \
+assert digest == expected, f'SQLite archive checksum mismatch: {digest} != {expected}'" && \
     tar -xzf sqlite.tar.gz --strip-components=1 && \
     CFLAGS="-O3 -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_JSON1 -DSQLITE_ENABLE_RTREE -DSQLITE_ENABLE_MATH_FUNCTIONS -DSQLITE_ENABLE_COLUMN_METADATA -DSQLITE_ENABLE_STAT4 -DSQLITE_ENABLE_DBSTAT_VTAB" \
     ./configure --prefix=/opt/sqlite --enable-all --disable-static && \

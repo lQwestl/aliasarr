@@ -3,9 +3,11 @@ name: Build and Push Base Image
 on:
   # Автоматическое обновление базового образа при изменении Dockerfile.base или
   # requirements.txt выполняется последовательно внутри docker-publish.yml, чтобы
-  # исключить гонку между двумя параллельными workflow. Здесь оставлен ручной запуск
-  # (например, для обновления системных пакетов и SQLite без правок в коде).
+  # исключить гонку между двумя параллельными workflow. Здесь оставлены ручной запуск
+  # и плановое ежемесячное обновление (для подтягивания патчей Debian/OpenSSL/ffmpeg).
   workflow_dispatch:
+  schedule:
+    - cron: "0 4 1 * *"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
