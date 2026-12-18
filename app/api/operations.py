@@ -30,7 +30,9 @@ from app.schemas import QualityProfileCreate, QualityProfileUpdate, QualityProfi
 from app.services.auto_search import run_wanted_search
 from app.services.download_client import get_client
 from app.services.notifications import REQUIRED_NOTIFICATION_FIELDS, notify_all, send_notification
-from app.services.user_service import require_permission, require_any_permission, get_current_user
+from app.services.user_service import (
+    get_current_user, owner_operations_allowed, require_any_permission, require_oidc_owner, require_permission,
+)
 
 logger = logging.getLogger("aliasarr.operations")
 
@@ -447,7 +449,10 @@ def _masked_notification(config: NotificationConfig) -> NotificationOut:
 
 @router.get("/notifications", response_model=list[NotificationOut])
 def list_notifications(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    configs = db.query(NotificationConfig).all()
+    query = db.query(NotificationConfig)
+    if not owner_operations_allowed(current_user):
+        query = query.filter(func.lower(NotificationConfig.type) != "script")
+    configs = query.all()
     if _can_manage_settings(current_user):
         return configs
     # Список виден всем, но токены ботов, пароли почты и адреса вебхуков —
@@ -461,6 +466,8 @@ def create_notification(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("manage_settings")),
 ):
+    if payload.type.lower() == "script":
+        require_oidc_owner(current_user)
     config = NotificationConfig(**payload.model_dump())
     db.add(config)
     db.commit()
@@ -477,6 +484,8 @@ def delete_notification(
     config = db.get(NotificationConfig, config_id)
     if not config:
         raise HTTPException(404, "Notification config not found")
+    if config.type.lower() == "script":
+        require_oidc_owner(current_user)
     db.delete(config)
     db.commit()
 
@@ -491,6 +500,8 @@ def update_notification(
     config = db.get(NotificationConfig, config_id)
     if not config:
         raise HTTPException(404, "Notification config not found")
+    if "script" in (config.type.lower(), payload.type.lower()):
+        require_oidc_owner(current_user)
     for field, value in payload.model_dump().items():
         setattr(config, field, value)
     db.add(config)
@@ -508,6 +519,8 @@ async def test_notification(
     config = db.get(NotificationConfig, config_id)
     if not config:
         raise HTTPException(404, "Notification config not found")
+    if config.type.lower() == "script":
+        require_oidc_owner(current_user)
 
     missing = [f for f in REQUIRED_NOTIFICATION_FIELDS.get(config.type, []) if not config.settings.get(f)]
     if missing:
@@ -532,6 +545,8 @@ async def test_notification_adhoc(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("manage_settings")),
 ):
+    if payload.type.lower() == "script":
+        require_oidc_owner(current_user)
     if payload.type not in REQUIRED_NOTIFICATION_FIELDS:
         return {"success": False, "message": "Неизвестный тип уведомления"}
     missing = [f for f in REQUIRED_NOTIFICATION_FIELDS[payload.type] if not payload.settings.get(f)]

@@ -43,6 +43,7 @@
 6. [Environment Variables and Volume Structure](#environment-variables-and-volume-structure)
 7. [System Architecture](#system-architecture)
 8. [Security, RBAC, and Audit](#security-rbac-and-audit)
+   - [OIDC sign-in](#oidc-sign-in)
 9. [REST API and Automation](#rest-api-and-automation)
 10. [Documentation and Guides](#documentation-and-guides)
 11. [License](#license)
@@ -425,6 +426,7 @@ For **Hardlinks** to operate with maximum speed and zero storage duplication, th
 | `ALIASARR_TRUST_CF_CONNECTING_IP` | empty | `true` when Aliasarr sits behind Cloudflare: the client IP is then taken from `CF-Connecting-IP` (only from trusted proxies) |
 | `ALIASARR_ALLOWED_HOSTS` | empty | Extra comma-separated host names on which password-less LAN access works. IP addresses, single-label names and internal domains (`.local`, `.lan`, `.home.arpa`, …) are always allowed |
 | `ALIASARR_CORS_ORIGINS` | empty | Comma-separated origins of third-party dashboards allowed to call the API from a browser with `X-Api-Key` (cookies are not shared with them) |
+| `ALIASARR_OIDC_ISSUER` | empty | HTTPS issuer URL that enables [OIDC sign-in](#oidc-sign-in) |
 
 ---
 
@@ -471,7 +473,7 @@ For **Hardlinks** to operate with maximum speed and zero storage duplication, th
 ## Security, RBAC, and Audit
 
 1. **Role-Based Access Control (RBAC)**:
-   - `Admin` — Full access to settings, user management, backups, and library.
+   - `Admin` — Manages settings, users, backups, and the library. With OIDC enabled, some operations are reserved for the owner.
    - `Manager` — Library management, quality profiles, and indexer settings.
    - `User` — Adding titles and manual release grabbing.
    - `Viewer` — Read-only access to library items and calendar schedules.
@@ -488,6 +490,41 @@ For **Hardlinks** to operate with maximum speed and zero storage duplication, th
    - Title paths and filenames are sanitized to prevent directory traversal escapes.
 6. **Non-Root Docker Container (`PUID:PGID`)**:
    - Runs as an unprivileged user with automatic volume permission mapping via the bundled entrypoint script.
+
+### OIDC sign-in
+
+Create local accounts in Aliasarr and set a new owner password before enabling OIDC. Aliasarr rejects the factory owner password `admin` while OIDC is enabled. Register an Authorization Code client with PKCE (`S256`) and query response mode at your identity provider. Register this exact callback URL and set the corresponding container environment variables.
+
+```dotenv
+ALIASARR_OIDC_ISSUER=https://id.example.org
+ALIASARR_OIDC_CLIENT_ID=aliasarr
+ALIASARR_OIDC_CLIENT_SECRET=<client-secret>
+ALIASARR_OIDC_REDIRECT_URI=https://aliasarr.example.org/api/v1/auth/oidc/callback
+ALIASARR_OIDC_USERS='{"<sub-for-alex>":"alex","<sub-for-sam>":"sam"}'
+ALIASARR_OIDC_GROUP_ROLES='{}'
+```
+
+Browsers need HTTPS access to Aliasarr and the provider. The container needs HTTPS access to the provider's discovery, signing keys, and token endpoints. Use the exact `issuer` from the discovery document.
+
+`ALIASARR_OIDC_USERS` maps each verified ID-token `sub` to an existing non-owner username. Set `ALIASARR_OIDC_GROUP_ROLES='{}'` to use local roles, or set a map such as `{"aliasarr-staff":"moderator","aliasarr-users":"user"}`. With group mapping enabled, sign-in requires a matching group. Aliasarr saves the highest matching role to the local account in this order: `admin`, `moderator`, `user`, `viewer`.
+
+To enable OIDC sign-in for the owner, set `ALIASARR_OIDC_OWNER_SUB` to the owner's exact `sub` from the configured issuer. This grants access to the existing owner account. Keep that subject out of `ALIASARR_OIDC_USERS`. You can omit `ALIASARR_OIDC_USERS` for an owner-only setup. When using group mapping, the owner must also match a group mapped to `admin`.
+
+| Variable | Purpose |
+|---|---|
+| `ALIASARR_OIDC_BUTTON_TEXT` | Custom label for the sign-in button, which defaults to “Sign in with OIDC”. |
+| `ALIASARR_OIDC_SCOPES` | Space-separated scopes. Defaults to `openid groups` with group mapping enabled and `openid` otherwise. Aliasarr always requests `openid`. |
+| `ALIASARR_OIDC_GROUPS_CLAIM` | Top-level ID-token claim containing a list of group names. Defaults to `groups`. |
+| `ALIASARR_OIDC_TOKEN_AUTH_METHOD` | Defaults to `client_secret_basic`. Also supports `client_secret_post` and `none`. Leave `ALIASARR_OIDC_CLIENT_SECRET` empty for `none`. |
+| `ALIASARR_OIDC_SESSION_SECRET` | Secret for signing the temporary OIDC cookie. Generate it with `openssl rand -hex 32` and configure the same value in all workers or replicas. If omitted, each process generates its own key and an in-progress sign-in is lost on restart. |
+
+Setting the issuer requires authentication even on local addresses. Mapped non-owner accounts sign in through OIDC and their per-user API keys are disabled. The owner can still sign in with a local password. Aliasarr rejects OIDC sign-in for accounts with Aliasarr TOTP enabled or when Aliasarr requires TOTP for all users.
+
+OIDC sessions last up to an hour. A change to the issuer or subject requires a new sign-in. On the next OIDC sign-in, a role change or loss of access revokes prior OIDC sessions. Disable a local account to revoke its access immediately. When removing a non-owner binding or disabling OIDC, review the roles saved by group mapping and disable accounts that should remain unable to sign in locally. To revoke the owner's OIDC access, remove `ALIASARR_OIDC_OWNER_SUB` and apply the configuration. The next request rejects the old OIDC session. Local owner sessions remain valid.
+
+With OIDC enabled, only the owner can manage other users' accounts, download or restore backups, and configure or test notification scripts. Backup notifications contain text only. Aliasarr records successful OIDC sign-ins in the audit log. It logs invalid configuration variable names at startup and returns `503` on affected requests.
+
+If Aliasarr previously ran without a password, rotate the shared API key and update integrations when enabling OIDC. The old configuration may have exposed this key to browsers, and it still grants owner access.
 
 ---
 

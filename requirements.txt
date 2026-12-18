@@ -3,6 +3,9 @@ uvicorn[standard]==0.53.0
 sqlalchemy==2.0.35
 apscheduler==3.10.4
 httpx==0.27.2
+Authlib==1.9.10
+itsdangerous==2.2.0
+joserfc>=1.7.7,<2
 rapidfuzz==3.9.7
 pydantic==2.13.5
 python-multipart==0.0.32

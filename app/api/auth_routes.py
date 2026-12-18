@@ -5,26 +5,103 @@ import secrets
 import time
 from typing import Optional, Any
 
+import httpx
+from authlib.integrations.base_client import OAuthError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
+from joserfc.errors import JoseError
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.auth import SESSION_COOKIE_NAME, _get_valid_session_user, _session_token
+from app.auth import SESSION_COOKIE_NAME, _get_valid_session_user, _session_token, allows_user_api_key, requires_login
 from app.database import get_db
 from app.models.db import Session as SessionModel, User
+from app.oidc import (
+    oidc_enabled, oidc_group_roles, oidc_manages, oidc_owner_sub, oidc_role, oidc_settings, oidc_users, verify_discovery,
+)
 from app.services.audit_service import log_audit
 from app.services.settings_service import get_or_create_settings, hash_password, verify_password
 from app.services.user_service import (
     ALL_PERMISSIONS,
+    ROLE_PRESETS,
     authenticate_user,
     create_user_session,
     detect_user_role,
     ensure_master_admin,
     get_current_user,
+    oidc_session_timeout,
+    owner_operations_allowed,
     revoke_user_sessions,
 )
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+
+
+def _totp_enforced(settings) -> bool:
+    return bool(getattr(settings, "totp_2fa_enabled", False) and getattr(settings, "totp_2fa_policy", "users_choice") == "enforce_all")
+
+
+@router.get("/oidc/login", include_in_schema=False)
+async def oidc_login(request: Request):
+    issuer, redirect_uri, client = oidc_settings()
+    try:
+        await verify_discovery(client, issuer)
+        response = await client.authorize_redirect(request, redirect_uri)
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(502, "OIDC provider unavailable") from exc
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.get("/oidc/callback", include_in_schema=False)
+async def oidc_callback(request: Request, db: Session = Depends(get_db)):
+    issuer, _, client = oidc_settings()
+    try:
+        await verify_discovery(client, issuer)
+        token = await client.authorize_access_token(request, leeway=30)
+    except (OAuthError, JoseError, ValueError, TypeError) as exc:
+        raise HTTPException(401, "Invalid OIDC response") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, "OIDC provider unavailable") from exc
+    finally:
+        request.session.clear()
+
+    claims = token.get("userinfo") if token.get("id_token") else None
+    subject = claims.get("sub") if isinstance(claims, dict) else None
+    if not isinstance(subject, str) or not subject:
+        raise HTTPException(401, "Invalid OIDC identity")
+
+    users = db.query(User).filter_by(enabled=True)
+    if subject == oidc_owner_sub():
+        user = users.filter_by(is_owner=True).first()
+    else:
+        username = oidc_users().get(subject)
+        user = users.filter_by(username=username, is_owner=False).first() if username else None
+    if user is None:
+        raise HTTPException(403, "OIDC access denied")
+    if user.totp_enabled or _totp_enforced(get_or_create_settings(db)):
+        revoke_user_sessions(db, user.id, oidc_only=user.is_owner)
+        raise HTTPException(403, "Aliasarr requires TOTP for this account")
+
+    group_roles = oidc_group_roles()
+    if group_roles:
+        role = oidc_role(claims, group_roles)
+        if role is None or (user.is_owner and role != "admin"):
+            revoke_user_sessions(db, user.id, oidc_only=user.is_owner)
+            raise HTTPException(403, "OIDC access denied")
+        if not user.is_owner:
+            is_admin = role == "admin"
+            permissions = ROLE_PRESETS[role]["permissions"]
+            if user.is_admin != is_admin or user.permissions != permissions:
+                user.is_admin = is_admin
+                user.permissions = dict(permissions)
+                revoke_user_sessions(db, user.id)
+    user.last_login_at = dt.datetime.utcnow()
+    session = create_user_session(db, user, request=request, oidc_identity=(issuer, subject))
+    log_audit(db, action="auth.login", description="Успешный вход через OIDC", user=user, request=request)
+    response = RedirectResponse("/", status_code=303, headers={"Cache-Control": "no-store"})
+    _set_session_cookie(response, request, session, oidc_session_timeout(user) * 60, secure=True)
+    return response
 
 
 # Временные токены для шага 2FA (хранятся 5 минут): token -> (user_id, expires_at)
@@ -126,13 +203,15 @@ def _request_is_https(request: Request) -> bool:
     return bool(peer and _is_trusted_proxy(peer) and forwarded_proto == "https")
 
 
-def _set_session_cookie(response: Response, request: Request, token: str, max_age: int) -> None:
+def _set_session_cookie(
+    response: Response, request: Request, token: str, max_age: int, *, secure: bool | None = None,
+) -> None:
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
         httponly=True,
         samesite="lax",
-        secure=_request_is_https(request),
+        secure=_request_is_https(request) if secure is None else secure,
         max_age=max_age,
         path="/",
     )
@@ -192,13 +271,14 @@ def _format_user_out(user: User, include_key: bool = False) -> dict[str, Any]:
     if user.is_admin:
         # Админ всегда имеет все права
         perms = {perm: True for perm in ALL_PERMISSIONS}
-    can_use_api_key = bool(user.is_owner or user.is_admin or perms.get("use_api_key"))
+    can_use_api_key = allows_user_api_key(user)
     res = {
         "id": user.id,
         "username": user.username,
         "display_name": user.display_name or user.username,
         "is_admin": user.is_admin,
         "is_owner": user.is_owner,
+        "owner_operations_allowed": owner_operations_allowed(user),
         "role": detect_user_role(user),
         "avatar": user.avatar,
         "permissions": perms,
@@ -223,7 +303,7 @@ def auth_status(request: Request, db: Session = Depends(get_db)):
     client_ip = get_client_ip(request)
     is_private = is_private_ip(client_ip)
     local_bypass_allowed = is_private and is_local_host_header(request.headers.get("Host"))
-    auth_disabled_local = getattr(settings, "auth_disabled_for_local_addresses", True)
+    auth_disabled_local = not oidc_enabled() and getattr(settings, "auth_disabled_for_local_addresses", True)
     totp_2fa_enabled = getattr(settings, "totp_2fa_enabled", False)
     totp_2fa_policy = getattr(settings, "totp_2fa_policy", "users_choice")
 
@@ -266,7 +346,7 @@ def auth_status(request: Request, db: Session = Depends(get_db)):
         }
 
     # Если обязательная авторизация отключена в настройках:
-    if not settings.login_enabled:
+    if not requires_login(settings):
         master = ensure_master_admin(db)
         return {
             "login_required": False,
@@ -285,6 +365,7 @@ def auth_status(request: Request, db: Session = Depends(get_db)):
     # Если сессии нет, включен вход и не действует локальное исключение — требуется пароль.
     return {
         "login_required": True,
+        "oidc_enabled": oidc_enabled(),
         "auth_required": True,
         "authenticated": False,
         "is_authenticated": False,
@@ -324,7 +405,7 @@ def login(payload: LoginRequest, response: Response, request: Request, db: Sessi
     # Запрос 2FA происходит ТОЛЬКО для пользователей, которые авторизуются через внешний IP-адрес.
     # Если вход по приватному IP, 2FA не запрашивается.
     user_2fa_enabled = bool(getattr(user, "totp_enabled", False))
-    global_2fa_enforced = bool(getattr(settings, "totp_2fa_enabled", False) and getattr(settings, "totp_2fa_policy", "users_choice") == "enforce_all")
+    global_2fa_enforced = _totp_enforced(settings)
     has_totp_secret = bool(getattr(user, "totp_secret", None))
     if not is_private and global_2fa_enforced and not has_totp_secret:
         # Политика «2FA для всех» не должна молча пропускать тех, кто её ещё не
@@ -389,7 +470,7 @@ def login_2fa(payload: Login2FARequest, response: Response, request: Request, db
         raise HTTPException(401, "Срок действия временного токена истёк или токен недействителен. Пожалуйста, выполните вход заново.")
 
     user = db.get(User, user_id)
-    if not user or not user.enabled:
+    if not user or not user.enabled or oidc_manages(user):
         raise HTTPException(401, "Учётная запись недоступна или заблокирована")
 
     if not user.totp_secret:
@@ -685,9 +766,7 @@ def update_credentials(payload: CredentialsUpdate, request: Request, user: User 
 
 @router.get("/my-api-key")
 def get_my_api_key(user: User = Depends(get_current_user)):
-    perms = user.permissions or {}
-    can_use = bool(user.is_owner or user.is_admin or perms.get("use_api_key"))
-    if not can_use:
+    if not allows_user_api_key(user):
         raise HTTPException(403, "Использование API-ключа отключено для вашей учётной записи")
     return {
         "api_key": user.api_key,
@@ -697,9 +776,7 @@ def get_my_api_key(user: User = Depends(get_current_user)):
 
 @router.post("/regenerate-my-api-key")
 def regenerate_my_api_key(request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    perms = user.permissions or {}
-    can_use = bool(user.is_owner or user.is_admin or perms.get("use_api_key"))
-    if not can_use:
+    if not allows_user_api_key(user):
         raise HTTPException(403, "Использование API-ключа отключено для вашей учётной записи")
 
     new_key = secrets.token_hex(32)
@@ -719,9 +796,7 @@ def regenerate_my_api_key(request: Request, user: User = Depends(get_current_use
 
 @router.delete("/revoke-my-api-key")
 def revoke_my_api_key(request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    perms = user.permissions or {}
-    can_use = bool(user.is_owner or user.is_admin or perms.get("use_api_key"))
-    if not can_use:
+    if not allows_user_api_key(user):
         raise HTTPException(403, "Использование API-ключа отключено для вашей учётной записи")
 
     user.api_key = None
