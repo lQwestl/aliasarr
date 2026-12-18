@@ -9,6 +9,6 @@ python-multipart==0.0.32
 qbittorrent-api==2024.9.67
 transmission-rpc==7.0.13
 cryptography>=51.0.1
-eval-type-backport>=0.2.0
+eval-type-backport>=0.4.0
 Pillow>=10.0.0
 
