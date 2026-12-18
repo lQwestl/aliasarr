@@ -1,11 +1,10 @@
 name: Build and Push Base Image
 
 on:
-  push:
-    branches: [ "main" ]
-    paths:
-      - "Dockerfile.base"
-      - "requirements.txt"
+  # Автоматическое обновление базового образа при изменении Dockerfile.base или
+  # requirements.txt выполняется последовательно внутри docker-publish.yml, чтобы
+  # исключить гонку между двумя параллельными workflow. Здесь оставлен ручной запуск
+  # (например, для обновления системных пакетов и SQLite без правок в коде).
   workflow_dispatch:
 
 concurrency:
@@ -37,6 +36,13 @@ jobs:
         run: |
           echo "IMAGE_NAME=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
 
+      - name: Compute Base Image Tags
+        id: meta
+        run: |
+          BASE_HASH="$(python3 -c 'import hashlib; h=hashlib.sha256(); [h.update(p.encode()+open(p,"rb").read()) for p in ("Dockerfile.base","requirements.txt")]; print(h.hexdigest()[:16])')"
+          BASE_REPO="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-base"
+          echo "tags=${BASE_REPO}:3.11,${BASE_REPO}:latest,${BASE_REPO}:sha-${BASE_HASH}" >> "$GITHUB_OUTPUT"
+
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
@@ -51,9 +57,7 @@ jobs:
           file: Dockerfile.base
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: |
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-base:3.11
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-base:latest
+          tags: ${{ steps.meta.outputs.tags }}
           cache-from: |
             type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-base:buildcache
             type=gha
