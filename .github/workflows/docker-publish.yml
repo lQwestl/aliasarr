@@ -199,7 +199,7 @@ jobs:
 
       - name: Build and push Base Image
         if: steps.base.outputs.need_base_build == 'true'
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: Dockerfile.base
@@ -213,7 +213,7 @@ jobs:
           cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-base:${{ steps.base.outputs.cache_tag }},mode=max
 
       - name: Build local image for smoke test
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: .
           load: true
@@ -296,7 +296,7 @@ jobs:
           docker image rm -f aliasarr-smoke:test >/dev/null 2>&1 || true
 
       - name: Build and push Docker image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
