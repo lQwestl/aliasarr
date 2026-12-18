@@ -1,2 +1,2 @@
-VERSION = "4.0.0-design-preview"
-COMMIT_HASH = "06a74aa"
+VERSION = "4.0.0"
+COMMIT_HASH = "e6a920e"
