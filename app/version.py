@@ -1,2 +1,2 @@
-VERSION = "4.0.0"
-COMMIT_HASH = "e6a920e"
+VERSION = "4.0.1"
+COMMIT_HASH = "cc745f4"

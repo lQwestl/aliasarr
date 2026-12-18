@@ -9,7 +9,7 @@
 ---
 
 [![CI](https://github.com/lQwestl/aliasarr/actions/workflows/ci.yml/badge.svg)](https://github.com/lQwestl/aliasarr/actions/workflows/ci.yml)
-[![Release: v4.0.0](https://img.shields.io/badge/Release-v4.0.0-6838f7?style=for-the-badge&logo=github&logoColor=white)](https://github.com/lQwestl/aliasarr/releases/tag/v4.0.0)
+[![Release: v4.0.1](https://img.shields.io/badge/Release-v4.0.1-6838f7?style=for-the-badge&logo=github&logoColor=white)](https://github.com/lQwestl/aliasarr/releases/tag/v4.0.1)
 [![Docker: amd64 | arm64](https://img.shields.io/badge/Docker-ghcr.io%2Flqwestl%2Faliasarr%20(amd64%20%7C%20arm64)-00F0FF?style=for-the-badge&logo=docker&logoColor=black)](https://github.com/lQwestl/aliasarr/pkgs/container/aliasarr)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-3b82f6?style=for-the-badge)](http://www.gnu.org/licenses/gpl.html)
 [![Python: 3.11+](https://img.shields.io/badge/Python-3.11%2B-10b981?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
