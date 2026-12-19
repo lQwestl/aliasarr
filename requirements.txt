@@ -6,7 +6,7 @@ httpx==0.29.0
 rapidfuzz==3.9.7
 pydantic==2.14.4
 python-multipart==0.0.32
-qbittorrent-api==2024.9.67
+qbittorrent-api==2026.11.0
 transmission-rpc==7.0.13
 cryptography>=51.0.1
 eval-type-backport>=0.2.0
