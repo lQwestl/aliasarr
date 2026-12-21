@@ -1,11 +1,11 @@
-fastapi==0.141.1
-uvicorn[standard]==0.53.0
-sqlalchemy==2.0.35
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+sqlalchemy==2.1.10
 apscheduler==3.11.3
 httpx==0.29.0
 rapidfuzz==3.9.7
 pydantic==2.14.4
-python-multipart==0.0.32
+python-multipart==0.0.37
 qbittorrent-api==2024.9.67
 transmission-rpc==7.0.13
 cryptography>=51.0.1
