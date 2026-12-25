@@ -125,7 +125,9 @@ jobs:
 
       - name: Audit dependencies for known vulnerabilities
         run: |
-          pip-audit -r requirements.txt
+          # GHSA-rr9w-vmjp-9cg9 (Pillow ImageMath DIV_I/MOD_I): no fix released on PyPI yet (latest 13.0.0);
+          # ImageMath is unused by Aliasarr. Remove ignore once Pillow 13.1.0+ is published.
+          pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   test:
     name: Run Unit Tests (Python ${{ matrix.python-version }})
