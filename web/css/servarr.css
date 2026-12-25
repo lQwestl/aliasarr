@@ -2398,6 +2398,30 @@ html[data-design="servarr"] .settings-field-group > .switch-toggle:first-child >
 [data-design="servarr"] #show-modal-content > :not(.show-hero-container),
 [data-design="servarr"] #show-modal-task-banner { margin-left: 20px; margin-right: 20px; }
 
+/* Loading/error state inside modals with top-right floating nav buttons (‹, ›, ✕) */
+[data-design="servarr"] #show-modal-content > .modal-state-message,
+[data-design="servarr"] #collection-modal-content > .modal-state-message {
+  margin: 0;
+  padding: 18px 132px 18px 20px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  box-sizing: border-box;
+  min-height: 54px;
+}
+
+[data-design="servarr"] .modal-state-error {
+  color: var(--danger, #f05050);
+}
+
+@media (max-width: 768px) {
+  [data-design="servarr"] #show-modal-content > .modal-state-message,
+  [data-design="servarr"] #collection-modal-content > .modal-state-message {
+    margin: 0 !important;
+    padding: 52px 14px 18px 14px;
+  }
+}
+
 [data-design="servarr"] .show-hero-container {
   margin: 0 0 20px;
   border: 0;

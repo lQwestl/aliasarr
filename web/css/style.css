@@ -5704,6 +5704,30 @@ select option {
   margin-right: 24px;
 }
 
+/* Loading/error state inside modals with top-right floating nav buttons (‹, ›, ✕) */
+:root:not([data-design="servarr"]) #show-modal-content > .modal-state-message,
+:root:not([data-design="servarr"]) #collection-modal-content > .modal-state-message {
+  margin: 0;
+  padding: 20px 144px 20px 24px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  box-sizing: border-box;
+  min-height: 60px;
+}
+
+:root:not([data-design="servarr"]) .modal-state-error {
+  color: var(--danger);
+}
+
+@media (max-width: 768px) {
+  :root:not([data-design="servarr"]) #show-modal-content > .modal-state-message,
+  :root:not([data-design="servarr"]) #collection-modal-content > .modal-state-message {
+    margin: 0 !important;
+    padding: 56px 16px 20px 16px;
+  }
+}
+
 :root:not([data-design="servarr"]) #show-modal .modal-close,
 :root:not([data-design="servarr"]) #collection-modal .modal-close {
   top: 14px;

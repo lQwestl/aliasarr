@@ -9181,7 +9181,7 @@ async function openCollectionModal(collectionId) {
         loadCollections(true).then(() => renderCollectionsView());
       }
     } else {
-      content.innerHTML = `<p style="color:var(--danger)">${CURRENT_LANG === 'en' ? 'Error loading collection:' : 'Ошибка загрузки коллекции:'} ${escapeHtml(e.message)}</p>`;
+      content.innerHTML = `<div class="modal-state-message modal-state-error">${CURRENT_LANG === 'en' ? 'Error loading collection:' : 'Ошибка загрузки коллекции:'} ${escapeHtml(e.message)}</div>`;
     }
   }
 }
@@ -10429,7 +10429,7 @@ async function openShowModal(showId) {
   updateShowModalNavButtons(showId);
   delete SHOW_EXPANDED_SEASONS[showId];
   const content = document.getElementById("show-modal-content");
-  content.innerHTML = `<p>${t("common.loading")}</p>`;
+  content.innerHTML = `<div class="modal-state-message">${t("common.loading")}</div>`;
   updateShowModalTaskBanner(CURRENT_ACTIVE_TASKS);
   openModal("show-modal");
   await refreshShowModal();
@@ -11191,7 +11191,7 @@ async function refreshShowModal() {
       stopSearchStatusRotator();
     }
   } catch (e) {
-    if (e.message !== "unauthorized") content.innerHTML = `<p style="color:var(--danger)">${CURRENT_LANG === "en" ? "Error:" : "Ошибка:"} ${escapeHtml(formatToastMessage(e.message))}</p>`;
+    if (e.message !== "unauthorized") content.innerHTML = `<div class="modal-state-message modal-state-error">${CURRENT_LANG === "en" ? "Error:" : "Ошибка:"} ${escapeHtml(formatToastMessage(e.message))}</div>`;
   }
 }
 

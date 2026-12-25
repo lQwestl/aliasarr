@@ -207,6 +207,58 @@ def _ensure_performance_indexes() -> None:
         logger.debug("Ошибка в _ensure_performance_indexes: %s", exc)
 
 
+def _normalize_enum_values() -> None:
+    """Нормализует регистр значений SAEnum-колонок в SQLite (например, после совместимых клиентов/веток)."""
+    if not is_sqlite:
+        return
+    valid_episode_statuses = (
+        "UNAIRED",
+        "MISSING",
+        "WANTED",
+        "DOWNLOADING",
+        "DOWNLOADED",
+        "IGNORED",
+    )
+    valid_indexer_types = (
+        "TORZNAB",
+        "NEWZNAB",
+        "NYAA",
+        "TORRENT_RSS",
+        "IPTORRENTS",
+        "TORRENTLEECH",
+    )
+    try:
+        with engine.begin() as conn:
+            ep_placeholders = ", ".join(f"'{v.lower()}'" for v in valid_episode_statuses)
+            res_ep = conn.execute(
+                text(
+                    f"UPDATE episodes SET status = UPPER(TRIM(status)) "
+                    f"WHERE status IS NOT NULL "
+                    f"AND LOWER(TRIM(status)) IN ({ep_placeholders}) "
+                    f"AND status != UPPER(TRIM(status))"
+                )
+            )
+            idx_placeholders = ", ".join(f"'{v.lower()}'" for v in valid_indexer_types)
+            res_idx = conn.execute(
+                text(
+                    f"UPDATE indexers SET type = UPPER(TRIM(type)) "
+                    f"WHERE type IS NOT NULL "
+                    f"AND LOWER(TRIM(type)) IN ({idx_placeholders}) "
+                    f"AND type != UPPER(TRIM(type))"
+                )
+            )
+            updated_ep = res_ep.rowcount or 0
+            updated_idx = res_idx.rowcount or 0
+            if updated_ep or updated_idx:
+                logger.info(
+                    "Нормализован регистр enum-значений: episodes.status=%s, indexers.type=%s",
+                    updated_ep,
+                    updated_idx,
+                )
+    except Exception as exc:
+        logger.warning("Ошибка _normalize_enum_values: %s", exc)
+
+
 def init_db() -> None:
     try:
         if DATABASE_URL.startswith("sqlite:////config"):
@@ -236,6 +288,11 @@ def init_db() -> None:
         Base.metadata.create_all(bind=engine)
     except Exception as exc:
         logger.warning("Ошибка повторного Base.metadata.create_all: %s", exc)
+
+    try:
+        _normalize_enum_values()
+    except Exception as exc:
+        logger.warning("Ошибка _normalize_enum_values: %s", exc)
 
     try:
         _ensure_performance_indexes()
