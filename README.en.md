@@ -420,6 +420,12 @@ docker run -d \
 
 ---
 
+### Import Kinorium lists
+
+Under **Settings → Automation → Import lists**, choose **Kinorium** and paste a public collection or watchlist URL, such as `https://ru.kinorium.com/user/123/collection/movie/456/`. Remove any query string or fragment. Open **Preview** to review new titles, existing titles and skipped matches before enabling the list. Aliasarr checks enabled lists every six hours by default. Turn on **Search and download after adding** for automatic downloads.
+
+A public list can contain up to 500 movies and series. Aliasarr checks directors or cast for ambiguous matches and tries the next configured provider if the match remains uncertain. Unconfirmed titles stay in the preview. Removing a title from Kinorium keeps it in your library.
+
 ## Environment Variables and Volume Structure
 
 ### Volume Mounting Strategy
