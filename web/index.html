@@ -7,18 +7,34 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='17' fill='%230f1048'/%3E%3Cpath d='M32 14L43 36' stroke='%232a197c' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M15 49L32 14' stroke='%236838f7' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M21 36H43L49 49' stroke='%236838f7' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Roboto:wght@300;400;500;700&family=Ubuntu+Mono:wght@400;700&family=Outfit:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&family=Roboto:wght@300;400;500;700&family=Ubuntu+Mono:wght@400;700&family=Outfit:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/ui/static/css/style.css?v=20260918-1">
 <link rel="stylesheet" href="/ui/static/css/servarr.css?v=20260918-1">
 <script>
   // Применяем тему, язык и целевую вкладку сразу, до отрисовки основного контента, чтобы исключить мерцание Дашбордом при перезагрузке
   (function () {
     try {
-      var theme = localStorage.getItem("vbeacon_theme") || "dark";
-      var design = localStorage.getItem("aliasarr_design") || "classic";
+      var designMigration = localStorage.getItem("aliasarr_v2_migrated");
+      if (!designMigration) {
+        if (!localStorage.getItem("aliasarr_design") && localStorage.getItem("aliasarr_design") !== "servarr") {
+          localStorage.setItem("aliasarr_design", "modern");
+        }
+        if (!localStorage.getItem("vbeacon_theme")) {
+          localStorage.setItem("vbeacon_theme", "slate");
+        }
+        localStorage.setItem("aliasarr_v2_migrated", "true");
+      }
+      var rawTheme = localStorage.getItem("vbeacon_theme") || "slate";
+      var themeMap = { dark: "slate", obsidian: "oled", dracula: "indigo", light: "paper" };
+      var theme = themeMap[rawTheme] || rawTheme || "slate";
+      var rawDesign = localStorage.getItem("aliasarr_design") || "modern";
+      if (rawDesign === "classic" || rawDesign === "vanguard" || (rawDesign !== "modern" && rawDesign !== "servarr" && rawDesign !== "studio")) {
+        rawDesign = "modern";
+      }
+      var design = rawDesign;
       // Дизайн Servarr Classic несёт собственную нейтральную палитру (как у Sonarr):
       // светлая рабочая область + графитовая навигация, поэтому цветовая тема пользователя не применяется.
-      if (design === "servarr") theme = "light";
+      if (design === "servarr") theme = "paper";
       document.documentElement.setAttribute("data-theme", theme);
       document.documentElement.setAttribute("data-design", design);
       var scrollbar = localStorage.getItem("aliasarr_scrollbar") || "autohide";
@@ -29,14 +45,79 @@
       var lang = localStorage.getItem("aliasarr_lang") || localStorage.getItem("vbeacon_lang") || "ru";
       document.documentElement.setAttribute("lang", lang);
 
+      // Применяем сохраненный каркас, плотность, шрифты и бейджи Студии дизайна ТОЛЬКО если активен дизайн Studio
+      if (design === "studio") {
+        var archetype = localStorage.getItem("aliasarr_archetype") || "liquid-glass";
+        document.documentElement.setAttribute("data-archetype", archetype);
+        var shell = localStorage.getItem("aliasarr_shell") || "sidebar-left";
+        document.documentElement.setAttribute("data-shell", shell);
+        var containerWidth = localStorage.getItem("aliasarr_container_width") || "fluid";
+        document.documentElement.setAttribute("data-container-width", containerWidth);
+        var density = localStorage.getItem("aliasarr_density") || "comfortable";
+        document.documentElement.setAttribute("data-density", density);
+        var posterSize = localStorage.getItem("aliasarr_poster_size") || "md";
+        document.documentElement.setAttribute("data-poster-size", posterSize);
+        var rawCardStyle = localStorage.getItem("aliasarr_card_style") || "neoglass";
+        var cardStyle = (rawCardStyle === "neo-glass" || rawCardStyle === "neoglass") ? "neoglass" : rawCardStyle;
+        document.documentElement.setAttribute("data-card-style", cardStyle);
+      } else {
+        document.documentElement.removeAttribute("data-archetype");
+        document.documentElement.removeAttribute("data-shell");
+        document.documentElement.removeAttribute("data-container-width");
+        document.documentElement.removeAttribute("data-density");
+        document.documentElement.removeAttribute("data-poster-size");
+        document.documentElement.removeAttribute("data-card-style");
+      }
+
+        var uiFont = localStorage.getItem("aliasarr_ui_font") || "outfit";
+        document.documentElement.setAttribute("data-ui-font", uiFont);
+        var monoFont = localStorage.getItem("aliasarr_mono_font") || "jetbrains";
+        document.documentElement.setAttribute("data-mono-font", monoFont);
+        var fontScale = localStorage.getItem("aliasarr_font_scale") || "normal";
+        document.documentElement.setAttribute("data-font-scale", fontScale);
+
+        var badgeShape = localStorage.getItem("aliasarr_badge_shape") || "pill";
+        document.documentElement.setAttribute("data-badge-shape", badgeShape);
+        var badgeStyle = localStorage.getItem("aliasarr_badge_style") || "frosted";
+        document.documentElement.setAttribute("data-badge-style", badgeStyle);
+        var badgeFont = localStorage.getItem("aliasarr_badge_font") || "mono";
+        document.documentElement.setAttribute("data-badge-font", badgeFont);
+        var badgeCase = localStorage.getItem("aliasarr_badge_case") || "uppercase";
+        document.documentElement.setAttribute("data-badge-case", badgeCase);
+        var badgeColor = localStorage.getItem("aliasarr_badge_color") || "semantic";
+        document.documentElement.setAttribute("data-badge-color", badgeColor);
+        var bgTexture = localStorage.getItem("aliasarr_bg_texture") === "solid" ? "solid" : "grain";
+        document.documentElement.setAttribute("data-bg-texture", bgTexture);
+        var baseTone = localStorage.getItem("aliasarr_base_tone") || "slate";
+        document.documentElement.setAttribute("data-base-tone", baseTone);
+
+        // Пользовательские CSS переменные Студии изолированы строго для html[data-design='studio']
+        try {
+          var customVars = localStorage.getItem("aliasarr_custom_css_vars");
+          if (customVars) {
+            var parsed = JSON.parse(customVars);
+            var styleEl = document.createElement("style");
+            styleEl.id = "aliasarr-custom-theme-vars";
+            var css = "html[data-design='studio'] {\n";
+            for (var k in parsed) {
+              css += "  " + k + ": " + parsed[k] + " !important;\n";
+            }
+            css += "}\n";
+            styleEl.textContent = css;
+            document.head.appendChild(styleEl);
+          }
+        } catch (err) {}
+
       var themeColors = {
-        dark: { bg: "%230f1048", shadow: "%232a197c", fg: "%236838f7" },
-        obsidian: { bg: "%23032015", shadow: "%23064e3b", fg: "%2300F5D4" },
-        dracula: { bg: "%2321222c", shadow: "%2344475a", fg: "%23bd93f9" },
-        light: { bg: "%23e0e7ff", shadow: "%23a5b4fc", fg: "%234f46e5" },
+        slate: { bg: "%230b0f17", shadow: "%23161b22", fg: "%2358a6ff" },
+        oled: { bg: "%23000000", shadow: "%23161616", fg: "%23e2e8f0" },
+        indigo: { bg: "%23070913", shadow: "%2313172e", fg: "%23818cf8" },
+        pine: { bg: "%23070e0a", shadow: "%23102318", fg: "%2334d399" },
+        paper: { bg: "%23ffffff", shadow: "%23e2e8f0", fg: "%232563eb" },
+        light: { bg: "%23ffffff", shadow: "%23e2e8f0", fg: "%232563eb" },
         servarr: { bg: "%233a3f51", shadow: "%23252833", fg: "%237b4dfc" }
       };
-      var c = themeColors[design === "servarr" ? "servarr" : theme] || themeColors.dark;
+      var c = themeColors[design === "servarr" ? "servarr" : theme] || themeColors.slate;
       var iconEl = document.querySelector("link[rel~='icon']");
       if (iconEl) {
         iconEl.href = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='17' fill='" + c.bg + "'/%3E%3Cpath d='M32 14L43 36' stroke='" + c.shadow + "' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M15 49L32 14' stroke='" + c.fg + "' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M21 36H43L49 49' stroke='" + c.fg + "' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E";
@@ -65,6 +146,7 @@
 <svg style="position: absolute; width: 0; height: 0; overflow: hidden;" aria-hidden="true">
   <filter id="noiseFilter">
     <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" stitchTiles="stitch"/>
+    <feColorMatrix type="saturate" values="0"/>
   </filter>
 </svg>
 
@@ -134,6 +216,7 @@
       <div class="servarr-menu-content" id="servarr-actions-menu-content" style="display:none;">
         <div class="servarr-menu-user" id="servarr-menu-user"></div>
         <button class="servarr-menu-item" onclick="closeServarrActionsMenu(); openProfileModal()"><i data-lucide="user"></i><span data-i18n="profile.modal_title">Мой профиль</span></button>
+        <button class="servarr-menu-item" onclick="closeServarrActionsMenu(); switchTab('design-studio')"><i data-lucide="palette"></i><span data-i18n="nav.design_studio">Студия дизайна</span></button>
         <button class="servarr-menu-item" onclick="closeServarrActionsMenu(); switchTab('settings')"><i data-lucide="settings"></i><span data-i18n="nav.settings">Настройки</span></button>
         <button class="servarr-menu-item" onclick="closeServarrActionsMenu(); switchTab('logs')"><i data-lucide="file-text"></i><span data-i18n="nav.logs">Логи</span></button>
         <div class="servarr-menu-separator"></div>
@@ -157,7 +240,7 @@
         </div>
         <div class="brand-name">Aliasarr</div>
       </div>
-      <button class="mobile-drawer-close" onclick="closeMobileMenu()" aria-label="Close">
+      <button class="mobile-drawer-close window-close-btn" onclick="closeMobileMenu()" aria-label="Close">
         <i data-lucide="x"></i>
       </button>
     </div>
@@ -169,17 +252,139 @@
       <button class="nav-item" data-tab="activity"><i data-lucide="activity" class="nav-ico"></i><span data-i18n="nav.activity">Активность</span></button>
       <button class="nav-item" data-tab="calendar"><i data-lucide="calendar" class="nav-ico"></i><span data-i18n="nav.calendar">Календарь</span></button>
       <button class="nav-item" data-tab="history"><i data-lucide="history" class="nav-ico"></i><span data-i18n="nav.history">История</span></button>
+      <button class="nav-item" data-tab="design-studio"><i data-lucide="palette" class="nav-ico"></i><span data-i18n="nav.design_studio">Студия дизайна</span></button>
       <button class="nav-item" data-tab="settings"><i data-lucide="settings" class="nav-ico"></i><span data-i18n="nav.settings">Настройки</span></button>
       <button class="nav-item" data-tab="logs" id="nav-logs"><i data-lucide="file-text" class="nav-ico"></i><span data-i18n="nav.logs">Логи</span></button>
       <button class="nav-item" data-tab="backup"><i data-lucide="archive" class="nav-ico"></i><span data-i18n="nav.backup">Бэкап</span></button>
-      <a href="/wiki" target="_blank" rel="noopener noreferrer" class="nav-item-wiki" id="nav-wiki" title="База знаний и документация" data-i18n-title="nav.wiki_tooltip" onclick="openWiki(event)">
-        <i data-lucide="book-open" class="nav-ico"></i>
-        <span data-i18n="nav.wiki">Wiki</span>
-        <span class="nav-wiki-badge">DOCS</span>
-        <i data-lucide="external-link" class="nav-wiki-ext-ico"></i>
-      </a>
+      <a href="/wiki" target="_blank" rel="noopener noreferrer" class="nav-item-wiki" id="nav-wiki" title="База знаний и документация" data-i18n-title="nav.wiki_tooltip" onclick="openWiki(event)"><i data-lucide="book-open" class="nav-ico"></i><span data-i18n="nav.wiki">Wiki</span><span class="nav-wiki-badge">DOCS</span><i data-lucide="external-link" class="nav-wiki-ext-ico"></i></a>
+
+      <!-- ВЫПАДАЮЩЕЕ МЕНЮ «ЕЩЁ» ДЛЯ РЕЖИМА TOP-NAV -->
+      <div class="nav-more-dropdown" id="nav-more-dropdown">
+        <button class="nav-item nav-more-trigger" id="nav-more-trigger" onclick="toggleNavMoreMenu(event)" title="Дополнительные разделы" data-i18n-title="nav.more">
+          <i data-lucide="more-horizontal" class="nav-ico"></i>
+          <span data-i18n="nav.more">Ещё</span>
+          <i data-lucide="chevron-down" class="ico-xxs nav-more-chevron"></i>
+        </button>
+        <div class="nav-more-menu" id="nav-more-menu">
+          <button class="nav-more-item" data-tab="blocklist" onclick="switchTab('blocklist'); closeNavMoreMenu();">
+            <i data-lucide="shield-alert" class="nav-ico"></i>
+            <span data-i18n="nav.blocklist">Черный список</span>
+          </button>
+          <button class="nav-more-item" data-tab="history" onclick="switchTab('history'); closeNavMoreMenu();">
+            <i data-lucide="history" class="nav-ico"></i>
+            <span data-i18n="nav.history">История</span>
+          </button>
+          <button class="nav-more-item" data-tab="logs" onclick="switchTab('logs'); closeNavMoreMenu();">
+            <i data-lucide="file-text" class="nav-ico"></i>
+            <span data-i18n="nav.logs">Логи</span>
+          </button>
+          <button class="nav-more-item" data-tab="backup" onclick="switchTab('backup'); closeNavMoreMenu();">
+            <i data-lucide="archive" class="nav-ico"></i>
+            <span data-i18n="nav.backup">Бэкап</span>
+          </button>
+          <div class="nav-more-divider"></div>
+          <a href="/wiki" target="_blank" rel="noopener noreferrer" class="nav-more-item" onclick="openWiki(event)">
+            <i data-lucide="book-open" class="nav-ico"></i>
+            <span data-i18n="nav.wiki">Wiki</span>
+            <span class="nav-wiki-badge">DOCS</span>
+            <i data-lucide="external-link" class="nav-wiki-ext-ico"></i>
+          </a>
+          <div class="nav-more-divider"></div>
+          <button class="nav-more-item" data-tab="design-studio" onclick="switchTab('design-studio'); closeNavMoreMenu();">
+            <i data-lucide="palette" class="nav-ico"></i>
+            <span data-i18n="nav.design_studio">Студия дизайна</span>
+          </button>
+          <button class="nav-more-item" data-tab="settings" onclick="switchTab('settings'); closeNavMoreMenu();">
+            <i data-lucide="settings" class="nav-ico"></i>
+            <span data-i18n="nav.settings">Настройки</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- КЛАСТЕРЫ ГРУППИРОВКИ ДЛЯ РЕЖИМА TOP-NAV (GROUPED) -->
+      <div class="nav-group-dropdown" id="nav-group-media">
+        <button class="nav-item nav-group-trigger" onclick="toggleNavGroupMenu('nav-group-media-menu', event)">
+          <i data-lucide="film" class="nav-ico"></i>
+          <span data-i18n="nav.media">Медиатека</span>
+          <i data-lucide="chevron-down" class="ico-xxs nav-more-chevron"></i>
+        </button>
+        <div class="nav-more-menu" id="nav-group-media-menu">
+          <button class="nav-more-item" data-tab="library" onclick="switchTab('library'); closeAllTopNavMenus();">
+            <i data-lucide="library" class="nav-ico"></i>
+            <span data-i18n="nav.library">Библиотека</span>
+          </button>
+          <button class="nav-more-item" data-tab="collections" onclick="switchTab('collections'); closeAllTopNavMenus();">
+            <i data-lucide="boxes" class="nav-ico"></i>
+            <span data-i18n="nav.collections">Коллекции</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="nav-group-dropdown" id="nav-group-monitoring">
+        <button class="nav-item nav-group-trigger" onclick="toggleNavGroupMenu('nav-group-monitoring-menu', event)">
+          <i data-lucide="activity" class="nav-ico"></i>
+          <span data-i18n="nav.monitoring">Мониторинг</span>
+          <i data-lucide="chevron-down" class="ico-xxs nav-more-chevron"></i>
+        </button>
+        <div class="nav-more-menu" id="nav-group-monitoring-menu">
+          <button class="nav-more-item" data-tab="dashboard" onclick="switchTab('dashboard'); closeAllTopNavMenus();">
+            <i data-lucide="layout-dashboard" class="nav-ico"></i>
+            <span data-i18n="nav.dashboard">Дашборд</span>
+          </button>
+          <button class="nav-more-item" data-tab="calendar" onclick="switchTab('calendar'); closeAllTopNavMenus();">
+            <i data-lucide="calendar" class="nav-ico"></i>
+            <span data-i18n="nav.calendar">Календарь</span>
+          </button>
+          <button class="nav-more-item" data-tab="activity" onclick="switchTab('activity'); closeAllTopNavMenus();">
+            <i data-lucide="activity" class="nav-ico"></i>
+            <span data-i18n="nav.activity">Активность</span>
+          </button>
+          <button class="nav-more-item" data-tab="history" onclick="switchTab('history'); closeAllTopNavMenus();">
+            <i data-lucide="history" class="nav-ico"></i>
+            <span data-i18n="nav.history">История</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="nav-group-dropdown" id="nav-group-tools">
+        <button class="nav-item nav-group-trigger" onclick="toggleNavGroupMenu('nav-group-tools-menu', event)">
+          <i data-lucide="sliders-horizontal" class="nav-ico"></i>
+          <span data-i18n="nav.tools">Инструменты</span>
+          <i data-lucide="chevron-down" class="ico-xxs nav-more-chevron"></i>
+        </button>
+        <div class="nav-more-menu" id="nav-group-tools-menu">
+          <button class="nav-more-item" data-tab="blocklist" onclick="switchTab('blocklist'); closeAllTopNavMenus();">
+            <i data-lucide="shield-alert" class="nav-ico"></i>
+            <span data-i18n="nav.blocklist">Черный список</span>
+          </button>
+          <button class="nav-more-item" data-tab="logs" onclick="switchTab('logs'); closeAllTopNavMenus();">
+            <i data-lucide="file-text" class="nav-ico"></i>
+            <span data-i18n="nav.logs">Логи</span>
+          </button>
+          <button class="nav-more-item" data-tab="backup" onclick="switchTab('backup'); closeAllTopNavMenus();">
+            <i data-lucide="archive" class="nav-ico"></i>
+            <span data-i18n="nav.backup">Бэкап</span>
+          </button>
+          <div class="nav-more-divider"></div>
+          <a href="/wiki" target="_blank" rel="noopener noreferrer" class="nav-more-item" onclick="openWiki(event)">
+            <i data-lucide="book-open" class="nav-ico"></i>
+            <span data-i18n="nav.wiki">Wiki</span>
+            <span class="nav-wiki-badge">DOCS</span>
+            <i data-lucide="external-link" class="nav-wiki-ext-ico"></i>
+          </a>
+          <div class="nav-more-divider"></div>
+          <button class="nav-more-item" data-tab="design-studio" onclick="switchTab('design-studio'); closeAllTopNavMenus();">
+            <i data-lucide="palette" class="nav-ico"></i>
+            <span data-i18n="nav.design_studio">Студия дизайна</span>
+          </button>
+          <button class="nav-more-item" data-tab="settings" onclick="switchTab('settings'); closeAllTopNavMenus();">
+            <i data-lucide="settings" class="nav-ico"></i>
+            <span data-i18n="nav.settings">Настройки</span>
+          </button>
+        </div>
+      </div>
     </nav>
-    <button class="btn btn-primary btn-block" onclick="openAddShowWizard()" data-i18n="nav.add_video"><i data-lucide="plus"></i> Добавить видео</button>
+    <button class="btn btn-primary btn-block" onclick="openAddShowWizard()" title="Добавить видео" data-i18n-title="nav.add_video"><i data-lucide="plus"></i><span class="btn-text" data-i18n="nav.add_video">Добавить видео</span></button>
     <div class="sidebar-footer">
       <div id="user-profile-badge" class="user-profile-badge" onclick="openProfileModal()" title="Мой профиль" data-i18n-title="profile.modal_title" style="display:none;">
         <div class="user-avatar-wrap">
@@ -198,7 +403,8 @@
       <div id="tasks-status-widget" class="tasks-status-widget" onclick="toggleTasksPopup(event)" title="Фоновые операции (нажмите для подробностей)" data-i18n-title="tasks.widget_tooltip">
         <div class="tasks-status-pill" id="tasks-status-pill">
           <div class="tasks-spinner" id="tasks-spinner" style="display:none;"></div>
-          <span class="tasks-idle-icon" id="tasks-idle-icon">●</span>
+          <span class="tasks-idle-icon" id="tasks-idle-icon"><i data-lucide="activity" class="ico-xs"></i></span>
+          <span class="tasks-hud-pct" id="tasks-hud-pct" style="display:none;"></span>
           <div class="tasks-status-info">
             <span class="tasks-status-text" id="tasks-status-text" data-i18n="tasks.idle">Все задачи завершены</span>
             <span class="tasks-status-sub" id="tasks-status-sub" style="display:none;"></span>
@@ -209,6 +415,9 @@
     </div>
   </aside>
 
+  <!-- Затемняющий оверлей для режима выдвижного Drawer фоновых задач -->
+  <div id="tasks-drawer-overlay" class="tasks-drawer-overlay" onclick="toggleTasksPopup(event)"></div>
+
   <!-- Всплывающее окно фоновых задач -->
   <div id="tasks-popup" class="tasks-popup" style="display:none;" onclick="event.stopPropagation()">
     <div class="tasks-popup-header">
@@ -218,7 +427,7 @@
       </div>
       <div class="tasks-popup-actions">
         <button class="btn-icon-only btn-small" onclick="loadTasksStatus(true)" title="Обновить" data-i18n-title="common.refresh"><i data-lucide="refresh-cw" class="ico-sm"></i></button>
-        <button class="btn-icon-only btn-small" onclick="toggleTasksPopup(event)" title="Закрыть" data-i18n-title="common.close"><i data-lucide="x" class="ico-sm"></i></button>
+        <button class="btn-icon-only btn-small tasks-popup-close window-close-btn" onclick="toggleTasksPopup(event)" title="Закрыть" data-i18n-title="common.close"><i data-lucide="x" class="ico-sm"></i></button>
       </div>
     </div>
     <div class="tasks-popup-body">
@@ -275,7 +484,7 @@
       <!-- Hero Метрики Дашборда -->
       <div class="stats-grid-dashboard">
         <!-- Карточка 1: Медиатека -->
-        <div class="dash-stat-card card-media" onclick="switchTab('library')" style="cursor:pointer;" title="Перейти в библиотеку">
+        <div class="dash-stat-card" onclick="switchTab('library')" style="cursor:pointer;" title="Перейти в библиотеку">
           <div>
             <div class="dash-stat-header">
               <span class="dash-stat-title">
@@ -287,19 +496,19 @@
             <div class="dash-stat-main-val" id="stat-shows">—</div>
           </div>
           <div class="dash-stat-subitems">
-            <div class="dash-subitem">
-              <span class="dash-subitem-label"><i data-lucide="tv" class="ico-xxs" style="color:var(--teal)"></i> <span data-i18n="dash.series">Сериалы</span></span>
+            <div class="dash-subitem" onclick="event.stopPropagation(); switchTab('library'); setLibraryCategory('series');" style="cursor:pointer;" title="Сериалы в библиотеке">
+              <span class="dash-subitem-label"><i data-lucide="tv" class="ico-xxs text-muted"></i> <span data-i18n="dash.series">Сериалы</span></span>
               <span class="dash-subitem-val" id="stat-series">0</span>
             </div>
-            <div class="dash-subitem">
-              <span class="dash-subitem-label"><i data-lucide="film" class="ico-xxs" style="color:#fbbf24"></i> <span data-i18n="dash.movies">Фильмы</span></span>
+            <div class="dash-subitem" onclick="event.stopPropagation(); switchTab('library'); setLibraryCategory('movies');" style="cursor:pointer;" title="Фильмы в библиотеке">
+              <span class="dash-subitem-label"><i data-lucide="film" class="ico-xxs text-muted"></i> <span data-i18n="dash.movies">Фильмы</span></span>
               <span class="dash-subitem-val" id="stat-movies">0</span>
             </div>
-            <div class="dash-subitem">
-              <span class="dash-subitem-label"><i data-lucide="clapperboard" class="ico-xxs" style="color:#ff2a4d"></i> <span data-i18n="dash.anime">Аниме</span></span>
+            <div class="dash-subitem" onclick="event.stopPropagation(); switchTab('library'); setLibraryCategory('anime');" style="cursor:pointer;" title="Аниме в библиотеке">
+              <span class="dash-subitem-label"><i data-lucide="clapperboard" class="ico-xxs text-muted"></i> <span data-i18n="dash.anime">Аниме</span></span>
               <span class="dash-subitem-val" id="stat-anime">0</span>
             </div>
-            <div class="dash-subitem">
+            <div class="dash-subitem" onclick="event.stopPropagation(); switchTab('library'); setLibraryCategory('all');" style="cursor:pointer;" title="Вся библиотека">
               <span class="dash-subitem-label"><i data-lucide="layers" class="ico-xxs text-muted"></i> <span data-i18n="dash.total">Всего</span></span>
               <span class="dash-subitem-val" id="stat-shows-sub">0</span>
             </div>
@@ -307,13 +516,14 @@
         </div>
 
         <!-- Карточка 2: Статус тайтлов и мониторинг -->
-        <div class="dash-stat-card card-monitoring">
+        <div class="dash-stat-card" onclick="switchTab('library')" style="cursor:pointer;" title="Перейти в библиотеку">
           <div>
             <div class="dash-stat-header">
               <span class="dash-stat-title">
                 <div class="dash-stat-icon-badge"><i data-lucide="eye"></i></div>
                 <span data-i18n="dash.card_title_status">Статус тайтлов</span>
               </span>
+              <span class="dash-stat-arrow"><i data-lucide="arrow-up-right" class="ico-xs"></i></span>
             </div>
             <div class="dash-stat-main-val" id="stat-monitored-main">—</div>
             <div class="dash-stat-progress-wrap" id="stat-monitored-progress-wrap">
@@ -321,33 +531,34 @@
             </div>
           </div>
           <div class="dash-stat-subitems">
-            <div class="dash-subitem">
-              <span class="dash-subitem-label"><i data-lucide="bookmark-check" class="ico-xxs" style="color:#10b981"></i> <span data-i18n="dash.monitored">Отслеживается</span></span>
-              <span class="dash-subitem-val" style="color:#10b981" id="stat-monitored">0</span>
+            <div class="dash-subitem" onclick="event.stopPropagation(); switchTab('library'); setLibraryMonitor('monitored');" style="cursor:pointer;" title="Отслеживаемые тайтлы">
+              <span class="dash-subitem-label"><i data-lucide="bookmark-check" class="ico-xxs text-muted"></i> <span data-i18n="dash.monitored">Отслеживается</span></span>
+              <span class="dash-subitem-val" id="stat-monitored">0</span>
             </div>
-            <div class="dash-subitem">
+            <div class="dash-subitem" onclick="event.stopPropagation(); switchTab('library'); setLibraryMonitor('unmonitored');" style="cursor:pointer;" title="Не отслеживаемые тайтлы">
               <span class="dash-subitem-label"><i data-lucide="bookmark-minus" class="ico-xxs text-muted"></i> <span data-i18n="dash.unmonitored">Не отслеж.</span></span>
-              <span class="dash-subitem-val" style="color:var(--text-muted)" id="stat-unmonitored">0</span>
+              <span class="dash-subitem-val" id="stat-unmonitored">0</span>
             </div>
-            <div class="dash-subitem">
+            <div class="dash-subitem" onclick="event.stopPropagation(); switchTab('library'); setLibraryMonitor('ended');" style="cursor:pointer;" title="Завершённые тайтлы">
               <span class="dash-subitem-label"><i data-lucide="check-circle-2" class="ico-xxs text-muted"></i> <span data-i18n="dash.ended">Завершён</span></span>
               <span class="dash-subitem-val" id="stat-ended">0</span>
             </div>
-            <div class="dash-subitem">
-              <span class="dash-subitem-label"><i data-lucide="play-circle" class="ico-xxs text-info"></i> <span data-i18n="dash.continuing">В эфире</span></span>
+            <div class="dash-subitem" onclick="event.stopPropagation(); switchTab('library'); setLibraryMonitor('continuing');" style="cursor:pointer;" title="Тайтлы в эфире">
+              <span class="dash-subitem-label"><i data-lucide="play-circle" class="ico-xxs text-muted"></i> <span data-i18n="dash.continuing">В эфире</span></span>
               <span class="dash-subitem-val" id="stat-continuing">0</span>
             </div>
           </div>
         </div>
 
         <!-- Карточка 3: Эпизоды и загрузки -->
-        <div class="dash-stat-card card-episodes">
+        <div class="dash-stat-card" onclick="switchTab('activity')" style="cursor:pointer;" title="Перейти в активность">
           <div>
             <div class="dash-stat-header">
               <span class="dash-stat-title">
                 <div class="dash-stat-icon-badge"><i data-lucide="layers"></i></div>
                 <span data-i18n="dash.card_episodes_status">Эпизоды и статус</span>
               </span>
+              <span class="dash-stat-arrow"><i data-lucide="arrow-up-right" class="ico-xs"></i></span>
             </div>
             <div class="dash-stat-main-val" id="stat-episodes">—</div>
             <div class="dash-stat-multi-progress" id="stat-episodes-progress-wrap">
@@ -357,33 +568,34 @@
             </div>
           </div>
           <div class="dash-stat-subitems">
-            <div class="dash-subitem">
-              <span class="dash-subitem-label"><i data-lucide="search" class="ico-xxs" style="color:#fbbf24"></i> <span data-i18n="dash.wanted">В поиске</span></span>
-              <span class="dash-subitem-val" style="color:#fbbf24" id="stat-wanted">0</span>
+            <div class="dash-subitem" onclick="event.stopPropagation(); switchTab('library'); setLibraryMonitor('wanted');" style="cursor:pointer;" title="Разыскиваемые релизы">
+              <span class="dash-subitem-label"><i data-lucide="search" class="ico-xxs text-muted"></i> <span data-i18n="dash.wanted">В поиске</span></span>
+              <span class="dash-subitem-val" id="stat-wanted">0</span>
             </div>
-            <div class="dash-subitem">
-              <span class="dash-subitem-label"><i data-lucide="arrow-down-circle" class="ico-xxs" style="color:var(--violet)"></i> <span data-i18n="dash.downloading">Качается</span></span>
-              <span class="dash-subitem-val" style="color:var(--violet)" id="stat-downloading">0</span>
+            <div class="dash-subitem" onclick="event.stopPropagation(); switchTab('activity');" style="cursor:pointer;" title="Перейти в очередь загрузок">
+              <span class="dash-subitem-label"><i data-lucide="arrow-down-circle" class="ico-xxs text-muted"></i> <span data-i18n="dash.downloading">Качается</span></span>
+              <span class="dash-subitem-val" id="stat-downloading">0</span>
             </div>
-            <div class="dash-subitem">
-              <span class="dash-subitem-label"><i data-lucide="check" class="ico-xxs" style="color:var(--teal)"></i> <span data-i18n="dash.downloaded">Скачано</span></span>
-              <span class="dash-subitem-val" style="color:var(--teal)" id="stat-downloaded">0</span>
+            <div class="dash-subitem" onclick="event.stopPropagation(); switchTab('library');" style="cursor:pointer;" title="Скачанные медиафайлы">
+              <span class="dash-subitem-label"><i data-lucide="check" class="ico-xxs text-muted"></i> <span data-i18n="dash.downloaded">Скачано</span></span>
+              <span class="dash-subitem-val" id="stat-downloaded">0</span>
             </div>
-            <div class="dash-subitem">
+            <div class="dash-subitem" onclick="event.stopPropagation(); switchTab('calendar');" style="cursor:pointer;" title="Перейти в календарь премьер">
               <span class="dash-subitem-label"><i data-lucide="clock" class="ico-xxs text-muted"></i> <span data-i18n="dash.unaired">Не вышло</span></span>
-              <span class="dash-subitem-val" style="color:var(--text-muted)" id="stat-unaired">0</span>
+              <span class="dash-subitem-val" id="stat-unaired">0</span>
             </div>
           </div>
         </div>
 
         <!-- Карточка 4: Хранилище и интеграции -->
-        <div class="dash-stat-card card-storage">
+        <div class="dash-stat-card" onclick="switchTab('settings')" style="cursor:pointer;" title="Перейти в настройки">
           <div>
             <div class="dash-stat-header">
               <span class="dash-stat-title">
                 <div class="dash-stat-icon-badge"><i data-lucide="hard-drive"></i></div>
                 <span data-i18n="dash.card_files_disk">Файлы и Диск</span>
               </span>
+              <span class="dash-stat-arrow"><i data-lucide="arrow-up-right" class="ico-xs"></i></span>
             </div>
             <div class="dash-stat-main-val" id="stat-size">0 B</div>
           </div>
@@ -397,11 +609,11 @@
               <span class="dash-subitem-val" id="stat-size-sub">0 B</span>
             </div>
             <div class="dash-subitem" onclick="switchTab('settings'); setTimeout(() => switchSettingsSubTab('indexers'), 50);" style="cursor:pointer;" title="Настройки индексаторов">
-              <span class="dash-subitem-label"><i data-lucide="search" class="ico-xxs text-info"></i> <span data-i18n="dash.indexers">Индексаторы</span></span>
+              <span class="dash-subitem-label"><i data-lucide="search" class="ico-xxs text-muted"></i> <span data-i18n="dash.indexers">Индексаторы</span></span>
               <span class="dash-subitem-val" id="stat-indexers">0</span>
             </div>
             <div class="dash-subitem" onclick="switchTab('settings'); setTimeout(() => switchSettingsSubTab('clients'), 50);" style="cursor:pointer;" title="Настройки загрузчиков">
-              <span class="dash-subitem-label"><i data-lucide="download-cloud" class="ico-xxs text-teal"></i> <span data-i18n="dash.download_clients">Загрузчики</span></span>
+              <span class="dash-subitem-label"><i data-lucide="download-cloud" class="ico-xxs text-muted"></i> <span data-i18n="dash.download_clients">Загрузчики</span></span>
               <span class="dash-subitem-val" id="stat-clients">0</span>
             </div>
           </div>
@@ -489,7 +701,7 @@
               <button id="btn-header-spotlight-action" class="btn btn-secondary header-spotlight-action-btn" onclick="openSpotlightCommandPalette()" title="Быстрый поиск (⌘K или Ctrl+K)" data-i18n-title="search_layout.search_action_title" style="display:none;"><i data-lucide="search" class="ico-sm text-teal"></i> <span data-i18n="search_layout.search_action_label">Поиск</span> <kbd class="search-kbd-badge" style="margin-left:4px; font-size:10px; padding:1px 5px;">⌘K</kbd></button>
               <button id="btn-library-bulk-toggle" class="btn btn-secondary" onclick="toggleLibraryBulkMode()" title="Выбрать тайтлы и массово редактировать" data-i18n-title="library.bulk_btn_title"><i data-lucide="check-square" class="ico-sm"></i> <span data-i18n="library.bulk_btn">Выбрать тайтлы</span></button>
               <button id="btn-library-import" class="btn btn-secondary" onclick="openLibraryImportModal()" title="Массовый импорт тайтлов из существующих папок на диске" data-i18n-title="lib_import.btn_title"><i data-lucide="folder-symlink" class="ico-sm"></i> <span data-i18n="lib_import.btn">Импорт из папки</span></button>
-              <button class="btn btn-primary servarr-hide" onclick="openAddShowWizard()" data-i18n="nav.add_video">+ Добавить видео</button>
+              <button class="btn btn-primary servarr-hide" onclick="openAddShowWizard()"><i data-lucide="plus"></i><span data-i18n="nav.add_video">Добавить видео</span></button>
               <button class="btn btn-primary servarr-only" onclick="openAddShowWizard()"><i data-lucide="plus"></i><span data-i18n="dash.btn_add_video">Добавить видео</span></button>
             </div>
           </div>
@@ -582,7 +794,7 @@
 
             <div class="toolbar-controls-group">
               <button class="btn btn-secondary btn-icon-only card-style-btn" id="card-style-btn" onclick="openCardStyleModal()" title="Настройка стиля" data-i18n-title="card_style.btn_title" aria-label="Настройка стиля">
-                <i data-lucide="palette" class="ico-xs text-teal"></i>
+                <i data-lucide="palette" class="ico-xs"></i>
                 <span class="card-style-btn-label" data-i18n="card_style.btn_title">Настройка стиля</span>
               </button>
               <button class="btn btn-secondary btn-icon-only" id="poster-options-btn" onclick="openPosterOptionsModal()" title="Опции постера" data-i18n-title="poster_opt.btn_title" aria-label="Опции постера">
@@ -693,20 +905,14 @@
     <!-- КОЛЛЕКЦИИ -->
     <section id="tab-collections" class="tab-panel">
       <div class="panel-sticky-header">
-        <header class="panel-header">
+        <header class="panel-header collections-panel-header">
           <div class="header-row">
-            <div>
+            <div class="collections-header-title-block">
               <h1 data-i18n="nav.collections">Коллекции</h1>
-              <p class="subtitle" data-i18n="subtitle.collections">Франшизы, саги и киноциклы ваших фильмов</p>
+              <p class="subtitle"><span data-i18n="subtitle.collections">Франшизы, саги и киноциклы ваших фильмов</span><span id="collections-stats-counter" class="collections-stats-counter" style="margin-left: 10px; font-weight: 500; color: var(--text-muted); font-size: 13px;"></span></p>
             </div>
-            <div class="header-actions">
-              <button class="btn btn-secondary" onclick="refreshAllCollections()" title="Обновить метаданные коллекций" data-i18n-title="collections.refresh_all"><i data-lucide="refresh-cw" class="ico-sm"></i> <span data-i18n="collections.refresh_all">Синхронизировать</span></button>
-            </div>
-          </div>
-        </header>
 
-        <div class="toolbar collections-toolbar">
-          <div class="toolbar-left">
+            <!-- Spotlight Search Command Bar for Desktop Collections Header -->
             <div class="library-search-wrap library-spotlight-search" id="collections-search-wrap" onclick="onCollectionsSearchWrapClick(event)">
               <i data-lucide="search" class="library-search-icon"></i>
               <input id="collections-search" class="input library-search-input" type="text" placeholder="Найти коллекцию…" data-i18n-placeholder="collections.search_placeholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="onCollectionsSearchInput()">
@@ -715,9 +921,49 @@
                 <i data-lucide="x"></i>
               </button>
             </div>
+
+            <div class="header-actions" style="display:flex; align-items:center; gap:8px;">
+              <button id="btn-collections-spotlight-action" class="btn btn-secondary header-spotlight-action-btn" onclick="openSpotlightCommandPalette()" title="Быстрый поиск (⌘K или Ctrl+K)" data-i18n-title="search_layout.search_action_title" style="display:none;"><i data-lucide="search" class="ico-sm text-teal"></i> <span data-i18n="search_layout.search_action_label">Поиск</span> <kbd class="search-kbd-badge" style="margin-left:4px; font-size:10px; padding:1px 5px;">⌘K</kbd></button>
+              <button class="btn btn-secondary" onclick="refreshAllCollections()" title="Обновить метаданные коллекций" data-i18n-title="collections.refresh_all"><i data-lucide="refresh-cw" class="ico-sm"></i> <span data-i18n="collections.refresh_all">Синхронизировать</span></button>
+            </div>
+          </div>
+        </header>
+
+        <div class="toolbar collections-toolbar">
+          <div class="toolbar-left" style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+            <!-- Сегментированные фильтры саг (Все / Неполные / Собраны / Отслеживаемые) -->
+            <div class="glass-segmented-control" id="collections-filter-control">
+              <button class="segmented-capsule-btn active" data-filter="all" onclick="selectCollectionsFilter('all')">
+                <span data-i18n="collections.filter_all">Все</span>
+                <span class="segmented-count-badge" id="coll-filter-count-all">0</span>
+              </button>
+              <button class="segmented-capsule-btn" data-filter="incomplete" onclick="selectCollectionsFilter('incomplete')">
+                <span class="nav-ico"><i data-lucide="circle-dashed" class="ico-xs text-warning"></i></span>
+                <span data-i18n="collections.filter_incomplete">Неполные</span>
+                <span class="segmented-count-badge" id="coll-filter-count-incomplete">0</span>
+              </button>
+              <button class="segmented-capsule-btn" data-filter="complete" onclick="selectCollectionsFilter('complete')">
+                <span class="nav-ico"><i data-lucide="check-circle-2" class="ico-xs text-success"></i></span>
+                <span data-i18n="collections.filter_complete">Собраны</span>
+                <span class="segmented-count-badge" id="coll-filter-count-complete">0</span>
+              </button>
+              <button class="segmented-capsule-btn" data-filter="monitored" onclick="selectCollectionsFilter('monitored')">
+                <span class="nav-ico"><i data-lucide="bookmark-check" class="ico-xs text-teal"></i></span>
+                <span data-i18n="collections.filter_monitored">Отслеживаемые</span>
+                <span class="segmented-count-badge" id="coll-filter-count-monitored">0</span>
+              </button>
+            </div>
           </div>
           <div class="toolbar-right">
-            <button id="btn-collections-spotlight-action" class="btn btn-secondary header-spotlight-action-btn" onclick="openSpotlightCommandPalette()" title="Быстрый поиск (⌘K или Ctrl+K)" data-i18n-title="search_layout.search_action_title" style="display:none;"><i data-lucide="search" class="ico-sm text-teal"></i> <span data-i18n="search_layout.search_action_label">Поиск</span> <kbd class="search-kbd-badge" style="margin-left:4px; font-size:10px; padding:1px 5px;">⌘K</kbd></button>
+            <div class="view-switcher" id="collections-sort-switcher">
+              <select id="collections-sort-select" class="input input-small" style="height: 32px; font-size: 12px; background: var(--panel-alt); border-radius: var(--radius-sm, 8px); padding: 0 10px;" onchange="onCollectionsSortChange(this.value)" title="Сортировка саг" data-i18n-title="collections.sort_title">
+                <option value="title_asc">Название (А–Я)</option>
+                <option value="title_desc">Название (Я–А)</option>
+                <option value="progress_desc">Прогресс сбора (100% → 0%)</option>
+                <option value="parts_desc">Число частей (больше → меньше)</option>
+                <option value="missing_desc">Сначала неполные</option>
+              </select>
+            </div>
             <div class="collections-title-lang-wrap" style="display: inline-flex; align-items: center; gap: 6px;">
               <select id="collections-title-lang-select" class="input input-small" style="max-width: 155px; height: 32px; font-size: 12px;" onchange="onCollectionsTitleLangChange(this.value)" title="Язык названий коллекций" data-i18n-title="collections.title_lang_tooltip">
                 <option value="ru" data-i18n="library.bulk_title_lang_ru">Русский (RU)</option>
@@ -1244,6 +1490,872 @@
       <div id="history-pagination" class="pagination-row" style="margin-top: 16px; display: flex; justify-content: center; align-items: center;"></div>
     </section>
 
+    <!-- СТУДИЯ ДИЗАЙНА И КАРКАСА (DESIGN & LAYOUT STUDIO) -->
+    <section id="tab-design-studio" class="tab-panel">
+      <div class="panel-sticky-header">
+        <header class="panel-header">
+          <div class="header-row" style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:16px;">
+            <div>
+              <div style="display:flex; align-items:center; gap:10px;">
+                <div class="settings-card-icon-badge" style="width:38px; height:38px; background:linear-gradient(135deg, var(--teal), var(--violet)); border-radius:10px; display:flex; align-items:center; justify-content:center; color:#fff; box-shadow:0 0 16px rgba(0,240,255,0.3);">
+                  <i data-lucide="palette" class="ico-sm"></i>
+                </div>
+                <div>
+                  <h1 data-i18n="tab.design_studio">Студия дизайна и каркаса</h1>
+                  <p class="subtitle" data-i18n="subtitle.design_studio">Интерактивный конструктор тем, цветовых палитр, стекломорфизма и верстки Aliasarr</p>
+                </div>
+              </div>
+            </div>
+            <div class="design-studio-header-actions" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <button class="btn btn-secondary btn-small" onclick="resetStudioTheme()" title="Сбросить все настройки к стандартным" data-i18n-title="design_studio.reset_tooltip">
+                <i data-lucide="rotate-ccw" class="ico-xs"></i>
+                <span data-i18n="design_studio.reset">Сброс</span>
+              </button>
+              <button class="btn btn-secondary btn-small" onclick="exportStudioTheme()" title="Экспортировать тему в JSON" data-i18n-title="design_studio.export_tooltip">
+                <i data-lucide="download" class="ico-xs"></i>
+                <span data-i18n="design_studio.export">Экспорт</span>
+              </button>
+              <button class="btn btn-secondary btn-small" onclick="importStudioThemeDialog()" title="Импортировать тему из JSON" data-i18n-title="design_studio.import_tooltip">
+                <i data-lucide="upload" class="ico-xs"></i>
+                <span data-i18n="design_studio.import">Импорт</span>
+              </button>
+              <button class="btn btn-secondary btn-small" onclick="openSaveCustomThemeModal()" title="Сохранить текущие настройки как новую тему" data-i18n-title="design_studio.save_tooltip">
+                <i data-lucide="bookmark-plus" class="ico-xs"></i>
+                <span data-i18n="design_studio.save_as">Сохранить тему</span>
+              </button>
+              <button class="btn btn-primary btn-small" onclick="applyStudioThemePermanently()" title="Зафиксировать тему для всей системы" data-i18n-title="design_studio.apply_tooltip">
+                <i data-lucide="check" class="ico-xs"></i>
+                <span data-i18n="design_studio.apply">Применить</span>
+              </button>
+            </div>
+          </div>
+        </header>
+      </div>
+
+      <!-- Навигационная панель секций Студии дизайна -->
+      <div class="studio-subnav-bar" id="studio-subnav-bar">
+        <button type="button" class="studio-subnav-btn active" data-section="all" onclick="switchStudioSection('all')">
+          <i data-lucide="layers" class="ico-xs"></i>
+          <span data-i18n="design_studio.sec_all">Все настройки</span>
+        </button>
+        <button type="button" class="studio-subnav-btn" data-section="design" onclick="switchStudioSection('design')">
+          <i data-lucide="layout-template" class="ico-xs"></i>
+          <span data-i18n="design_studio.sec_design">Дизайн и Каркас</span>
+        </button>
+        <button type="button" class="studio-subnav-btn" data-section="themes" onclick="switchStudioSection('themes')">
+          <i data-lucide="palette" class="ico-xs"></i>
+          <span data-i18n="design_studio.sec_themes">Темы и Цвета</span>
+        </button>
+        <button type="button" class="studio-subnav-btn" data-section="typography" onclick="switchStudioSection('typography')">
+          <i data-lucide="type" class="ico-xs"></i>
+          <span data-i18n="design_studio.sec_typography">Типографика</span>
+        </button>
+        <button type="button" class="studio-subnav-btn" data-section="cards" onclick="switchStudioSection('cards')">
+          <i data-lucide="layout-grid" class="ico-xs"></i>
+          <span data-i18n="design_studio.sec_cards">Стили карточек</span>
+        </button>
+        <button type="button" class="studio-subnav-btn" data-section="search" onclick="switchStudioSection('search')">
+          <i data-lucide="search" class="ico-xs"></i>
+          <span data-i18n="design_studio.sec_search">Поиск и HUD</span>
+        </button>
+        <button type="button" class="studio-subnav-btn" data-section="badges" onclick="switchStudioSection('badges')">
+          <i data-lucide="tag" class="ico-xs"></i>
+          <span data-i18n="design_studio.sec_badges">Бейджи и Стекло</span>
+        </button>
+        <button type="button" class="studio-subnav-btn" data-section="presets" onclick="switchStudioSection('presets')">
+          <i data-lucide="wand-2" class="ico-xs"></i>
+          <span data-i18n="design_studio.sec_presets">Пресеты</span>
+        </button>
+      </div>
+
+      <div class="design-studio-container">
+        <!-- ЛЕВАЯ КОЛОНКА: ИНСТРУМЕНТЫ НАСТРОЙКИ -->
+        <div class="design-studio-controls">
+          
+          <!-- БЛОК 1: ПРЕСЕТЫ И СТИЛИ -->
+          <div class="settings-section-card studio-card" data-studio-card="presets">
+            <div class="settings-card-header">
+              <div class="settings-card-header-left">
+                <div class="settings-card-icon-badge"><i data-lucide="layers"></i></div>
+                <div class="settings-card-title-wrap">
+                  <h3 data-i18n="design_studio.presets_title">Готовые пресеты и стили</h3>
+                  <p class="subtitle" data-i18n="design_studio.presets_subtitle">Выберите дизайнерский стиль из библиотеки или сгенерируйте случайный</p>
+                </div>
+              </div>
+              <button class="btn btn-secondary btn-xs" onclick="shuffleStudioTheme()" title="Сгенерировать случайное сочетание" data-i18n-title="design_studio.shuffle_tooltip">
+                <i data-lucide="dices" class="ico-xs"></i>
+                <span data-i18n="design_studio.shuffle">Случайный стиль</span>
+              </button>
+            </div>
+
+            <!-- Секция: Концептуальные дизайн-архетипы (Skins) -->
+            <div style="margin-top: 18px; border-top: 1px dashed var(--border); padding-top: 14px;">
+              <label class="settings-field-label" style="margin-bottom: 8px;">
+                <span data-i18n="design_studio.archetypes_title">Концептуальный дизайн-архетип (Skin)</span>
+              </label>
+              <div class="studio-archetypes-grid" id="studio-archetypes-grid">
+                <div class="studio-archetype-card active" data-archetype="liquid-glass" onclick="setStudioArchetype('liquid-glass')">
+                  <div class="studio-archetype-icon"><i data-lucide="droplets"></i></div>
+                  <div class="studio-archetype-info">
+                    <span class="studio-archetype-name" data-i18n="design_studio.arch_liquid">Liquid Glass</span>
+                    <span class="studio-archetype-desc" data-i18n="design_studio.arch_liquid_desc">Органичное матовое стекло, глубокий блюр</span>
+                  </div>
+                </div>
+                <div class="studio-archetype-card" data-archetype="cyber-hud" onclick="setStudioArchetype('cyber-hud')">
+                  <div class="studio-archetype-icon"><i data-lucide="cpu"></i></div>
+                  <div class="studio-archetype-info">
+                    <span class="studio-archetype-name" data-i18n="design_studio.arch_cyber">Cyberpunk HUD</span>
+                    <span class="studio-archetype-desc" data-i18n="design_studio.arch_cyber_desc">Скошенные углы, сетка фона, моно-шрифты</span>
+                  </div>
+                </div>
+                <div class="studio-archetype-card" data-archetype="oled-void" onclick="setStudioArchetype('oled-void')">
+                  <div class="studio-archetype-icon"><i data-lucide="moon"></i></div>
+                  <div class="studio-archetype-info">
+                    <span class="studio-archetype-name" data-i18n="design_studio.arch_oled">OLED Void Minimal</span>
+                    <span class="studio-archetype-desc" data-i18n="design_studio.arch_oled_desc">Абсолютный черный #000, ультратонкие линии</span>
+                  </div>
+                </div>
+                <div class="studio-archetype-card" data-archetype="retro-crt" onclick="setStudioArchetype('retro-crt')">
+                  <div class="studio-archetype-icon"><i data-lucide="terminal"></i></div>
+                  <div class="studio-archetype-info">
+                    <span class="studio-archetype-name" data-i18n="design_studio.arch_retro">Retro Amber CRT</span>
+                    <span class="studio-archetype-desc" data-i18n="design_studio.arch_retro_desc">Винтажный терминал, янтарное свечение</span>
+                  </div>
+                </div>
+                <div class="studio-archetype-card" data-archetype="nordic-slate" onclick="setStudioArchetype('nordic-slate')">
+                  <div class="studio-archetype-icon"><i data-lucide="compass"></i></div>
+                  <div class="studio-archetype-info">
+                    <span class="studio-archetype-name" data-i18n="design_studio.arch_nordic">Nordic Slate</span>
+                    <span class="studio-archetype-desc" data-i18n="design_studio.arch_nordic_desc">Скандинавский матовый сланец, чистый UI</span>
+                  </div>
+                </div>
+                <div class="studio-archetype-card" data-archetype="titanium-luxe" onclick="setStudioArchetype('titanium-luxe')">
+                  <div class="studio-archetype-icon"><i data-lucide="gem"></i></div>
+                  <div class="studio-archetype-info">
+                    <span class="studio-archetype-name" data-i18n="design_studio.arch_titanium">Titanium Luxury</span>
+                    <span class="studio-archetype-desc" data-i18n="design_studio.arch_titanium_desc">Темный титан, золото и платина</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            
+            <div class="studio-presets-grid" id="studio-presets-grid" style="margin-top: 14px;">
+              <!-- Заполняется динамически из JS -->
+            </div>
+
+            <!-- Секция: Мои сохраненные темы -->
+            <div class="studio-my-themes-wrap" id="studio-my-themes-wrap" style="margin-top: 18px; border-top: 1px dashed var(--border); padding-top: 14px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <span style="font-size:13px; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px;" data-i18n="design_studio.my_themes">Мои сохраненные темы</span>
+                <span id="studio-my-themes-count" class="badge badge-secondary" style="font-size:11px;">0</span>
+              </div>
+              <div id="studio-my-themes-list" class="studio-my-themes-list">
+                <!-- Список пользовательских тем -->
+              </div>
+            </div>
+          </div>
+
+          <!-- БЛОК 2: КОНСТРУКТОР БЕЙДЖЕЙ (BADGE STUDIO) -->
+          <div class="settings-section-card studio-card" data-studio-card="badges">
+            <div class="settings-card-header">
+              <div class="settings-card-header-left">
+                <div class="settings-card-icon-badge"><i data-lucide="tag"></i></div>
+                <div class="settings-card-title-wrap">
+                  <h3 data-i18n="design_studio.badges_title">Конструктор бейджей (Badge Studio)</h3>
+                  <p class="subtitle" data-i18n="design_studio.badges_subtitle">Форма, заливка, типографика и подсветка меток качества (4K, 1080p, HDR, очереди)</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="studio-form-grid">
+              <!-- Форма бейджей -->
+              <div class="studio-field-group">
+                <label class="settings-field-label">
+                  <span data-i18n="design_studio.badge_shape">Форма бейджей</span>
+                </label>
+                <div class="studio-toggle-group" id="studio-badge-shape-toggle">
+                  <button type="button" class="studio-toggle-btn active" data-value="pill" onclick="setStudioBadgeShape('pill')" data-i18n="design_studio.shape_pill">Капсула</button>
+                  <button type="button" class="studio-toggle-btn" data-value="rounded" onclick="setStudioBadgeShape('rounded')" data-i18n="design_studio.shape_rounded">Скругленный</button>
+                  <button type="button" class="studio-toggle-btn" data-value="sharp" onclick="setStudioBadgeShape('sharp')" data-i18n="design_studio.shape_sharp">Строгий</button>
+                  <button type="button" class="studio-toggle-btn" data-value="chamfer" onclick="setStudioBadgeShape('chamfer')" data-i18n="design_studio.shape_chamfer">Кибер-скос</button>
+                </div>
+              </div>
+
+              <!-- Стиль заливки бейджей -->
+              <div class="studio-field-group">
+                <label class="settings-field-label">
+                  <span data-i18n="design_studio.badge_style">Стиль заливки и рамки</span>
+                </label>
+                <div class="studio-toggle-group" id="studio-badge-style-toggle">
+                  <button type="button" class="studio-toggle-btn active" data-value="frosted" onclick="setStudioBadgeStyle('frosted')" data-i18n="design_studio.bstyle_frosted">Стекло</button>
+                  <button type="button" class="studio-toggle-btn" data-value="outline" onclick="setStudioBadgeStyle('outline')" data-i18n="design_studio.bstyle_outline">Контур</button>
+                  <button type="button" class="studio-toggle-btn" data-value="solid" onclick="setStudioBadgeStyle('solid')" data-i18n="design_studio.bstyle_solid">Сплошной</button>
+                  <button type="button" class="studio-toggle-btn" data-value="subtle" onclick="setStudioBadgeStyle('subtle')" data-i18n="design_studio.bstyle_subtle">Минимал</button>
+                </div>
+              </div>
+
+              <!-- Шрифт бейджей -->
+              <div class="studio-field-group">
+                <label class="settings-field-label">
+                  <span data-i18n="design_studio.badge_font">Гарнитура бейджей</span>
+                </label>
+                <div class="studio-toggle-group" id="studio-badge-font-toggle">
+                  <button type="button" class="studio-toggle-btn active" data-value="mono" onclick="setStudioBadgeFont('mono')" data-i18n="design_studio.bfont_mono">Моноширинный</button>
+                  <button type="button" class="studio-toggle-btn" data-value="sans" onclick="setStudioBadgeFont('sans')" data-i18n="design_studio.bfont_sans">Гротеск (UI)</button>
+                </div>
+              </div>
+
+              <!-- Регистр текста бейджей -->
+              <div class="studio-field-group">
+                <label class="settings-field-label">
+                  <span data-i18n="design_studio.badge_case">Регистр текста</span>
+                </label>
+                <div class="studio-toggle-group" id="studio-badge-case-toggle">
+                  <button type="button" class="studio-toggle-btn active" data-value="uppercase" onclick="setStudioBadgeCase('uppercase')">UPPERCASE</button>
+                  <button type="button" class="studio-toggle-btn" data-value="natural" onclick="setStudioBadgeCase('natural')">Natural (1080p)</button>
+                </div>
+              </div>
+
+              <!-- Цветовая схема бейджей -->
+              <div class="studio-field-group" style="grid-column: 1 / -1;">
+                <label class="settings-field-label">
+                  <span data-i18n="design_studio.badge_color_mode">Цветовая палитра бейджей</span>
+                  <span class="settings-field-hint" data-i18n="design_studio.bcolor_hint">(4K фиолетовый, 1080p циан, HDR оранжевый)</span>
+                </label>
+                <div class="studio-toggle-group" id="studio-badge-color-toggle">
+                  <button type="button" class="studio-toggle-btn active" data-value="semantic" onclick="setStudioBadgeColorMode('semantic')" data-i18n="design_studio.bcolor_semantic">Семантическая</button>
+                  <button type="button" class="studio-toggle-btn" data-value="monochrome" onclick="setStudioBadgeColorMode('monochrome')" data-i18n="design_studio.bcolor_monochrome">Монохромная</button>
+                  <button type="button" class="studio-toggle-btn" data-value="high-contrast" onclick="setStudioBadgeColorMode('high-contrast')" data-i18n="design_studio.bcolor_contrast">Контрастная</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- БЛОК 3: СТУДИЯ ТИПОГРАФИКИ И ШРИФТОВ (TYPOGRAPHY STUDIO) -->
+          <div class="settings-section-card studio-card" data-studio-card="typography">
+            <div class="settings-card-header">
+              <div class="settings-card-header-left">
+                <div class="settings-card-icon-badge"><i data-lucide="type"></i></div>
+                <div class="settings-card-title-wrap">
+                  <h3 data-i18n="design_studio.typography_title">Студия типографики и шрифтов</h3>
+                  <p class="subtitle" data-i18n="design_studio.typography_subtitle">Шрифтовые пары для интерфейса, моноширинные шрифты данных и масштаб текста</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="studio-form-grid">
+              <!-- Основной шрифт интерфейса -->
+              <div class="studio-field-group">
+                <label class="settings-field-label">
+                  <span data-i18n="design_studio.ui_font">Основной шрифт интерфейса (UI)</span>
+                </label>
+                <select class="input studio-select" id="studio-ui-font-select" onchange="setStudioUiFont(this.value)">
+                  <option value="geist">Geist (Linear / Vercel Modern)</option>
+                  <option value="outfit" selected>Outfit (Современный геометричный)</option>
+                  <option value="inter">Inter (Швейцарский нейтральный)</option>
+                  <option value="roboto">Roboto (Классический Android/Google)</option>
+                  <option value="syne">Syne (Акцидентный премиум-гротеск)</option>
+                  <option value="system">System Native (SF Pro / Segoe UI / Apple)</option>
+                </select>
+              </div>
+
+              <!-- Шрифт технических данных и логов -->
+              <div class="studio-field-group">
+                <label class="settings-field-label">
+                  <span data-i18n="design_studio.mono_font">Шрифт метаданных и кодеков (Mono)</span>
+                </label>
+                <select class="input studio-select" id="studio-mono-font-select" onchange="setStudioMonoFont(this.value)">
+                  <option value="geist-mono">Geist Mono (Hi-Tech Terminal)</option>
+                  <option value="jetbrains" selected>JetBrains Mono (Специализированный)</option>
+                  <option value="ubuntu">Ubuntu Mono (Компактный)</option>
+                </select>
+              </div>
+
+              <!-- Масштаб интерфейса -->
+              <div class="studio-field-group" style="grid-column: 1 / -1;">
+                <label class="settings-field-label">
+                  <span data-i18n="design_studio.font_scale">Масштабирование текста</span>
+                </label>
+                <div class="studio-toggle-group" id="studio-font-scale-toggle">
+                  <button type="button" class="studio-toggle-btn" data-value="compact" onclick="setStudioFontScale('compact')" data-i18n="design_studio.scale_compact">Компактный (90%)</button>
+                  <button type="button" class="studio-toggle-btn active" data-value="normal" onclick="setStudioFontScale('normal')" data-i18n="design_studio.scale_normal">Стандартный (100%)</button>
+                  <button type="button" class="studio-toggle-btn" data-value="spacious" onclick="setStudioFontScale('spacious')" data-i18n="design_studio.scale_spacious">Крупный (110%)</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- БЛОК 4: АРХИТЕКТУРА КАРКАСА И ВЕРСТКА (APP SHELL) -->
+          <div class="settings-section-card studio-card" data-studio-card="design">
+            <div class="settings-card-header">
+              <div class="settings-card-header-left">
+                <div class="settings-card-icon-badge"><i data-lucide="layout"></i></div>
+                <div class="settings-card-title-wrap">
+                  <h3 data-i18n="design_studio.layout_title">Каркас и компоновка (App Shell)</h3>
+                  <p class="subtitle" data-i18n="design_studio.layout_subtitle">Расположение навигации, ширина страниц и организация рабочих зон</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Выбор дизайн-системы -->
+            <div style="margin-top: 18px; margin-bottom: 20px; border-bottom: 1px dashed var(--border); padding-bottom: 18px;">
+              <label class="settings-field-label" style="margin-bottom: 8px;">
+                <span data-i18n="settings.design_title">Дизайн интерфейса</span>
+              </label>
+              <div class="studio-design-grid">
+                <div class="studio-design-choice-card active" data-design-choice="modern" onclick="selectDesignSystem('modern')">
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <i data-lucide="layout" class="ico-xs" style="color:var(--teal);"></i>
+                    <span style="font-weight:700; font-size:13px;" data-i18n="settings.design_modern_title">Aliasarr Modern</span>
+                  </div>
+                  <span style="font-size:11px; color:var(--text-muted); line-height:1.35;" data-i18n="settings.design_modern_desc">Современный технологичный интерфейс в стиле Linear / Raycast с адаптивной сеткой и микро-тенями.</span>
+                </div>
+                <div class="studio-design-choice-card" data-design-choice="servarr" onclick="selectDesignSystem('servarr')">
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <i data-lucide="layout-grid" class="ico-xs" style="color:var(--yellow, #eab308);"></i>
+                    <span style="font-weight:700; font-size:13px;" data-i18n="settings.design_servarr_title">Servarr Classic</span>
+                  </div>
+                  <span style="font-size:11px; color:var(--text-muted); line-height:1.35;" data-i18n="settings.design_servarr_desc">Классический стиль Sonarr v4. Контрастные плоские карточки и фирменная цветовая гамма.</span>
+                </div>
+                <div class="studio-design-choice-card" data-design-choice="studio" onclick="selectDesignSystem('studio')">
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <i data-lucide="palette" class="ico-xs" style="color:var(--violet, #a855f7);"></i>
+                    <span style="font-weight:700; font-size:13px;" data-i18n="settings.design_studio_title">Custom Studio</span>
+                  </div>
+                  <span style="font-size:11px; color:var(--text-muted); line-height:1.35;" data-i18n="settings.design_studio_desc">Интерактивный конструктор. Полный контроль над палитрой, шрифтами, бейджами и геометрией.</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="studio-form-grid">
+              <!-- Расположение навигации -->
+              <div class="studio-field-group" style="grid-column: 1 / -1;">
+                <label class="settings-field-label">
+                  <span data-i18n="design_studio.nav_layout">Тип навигационного каркаса</span>
+                </label>
+                <div class="studio-chip-selector" id="studio-shell-selector">
+                  <label class="studio-chip-option">
+                    <input type="radio" name="studio_shell" value="sidebar-left" checked onchange="onStudioShellChange(this.value)">
+                    <div class="studio-chip-box">
+                      <i data-lucide="panel-left" class="ico-sm"></i>
+                      <div class="studio-chip-text">
+                        <span class="studio-chip-title" data-i18n="design_studio.shell_sidebar">Левый сайдбар</span>
+                        <span class="studio-chip-desc" data-i18n="design_studio.shell_sidebar_desc">Классический развернутый сайдбар</span>
+                      </div>
+                    </div>
+                  </label>
+                  <label class="studio-chip-option">
+                    <input type="radio" name="studio_shell" value="mini-sidebar" onchange="onStudioShellChange(this.value)">
+                    <div class="studio-chip-box">
+                      <i data-lucide="sidebar-close" class="ico-sm"></i>
+                      <div class="studio-chip-text">
+                        <span class="studio-chip-title" data-i18n="design_studio.shell_mini">Мини-док (иконки)</span>
+                        <span class="studio-chip-desc" data-i18n="design_studio.shell_mini_desc">Компактная колонка 72px</span>
+                      </div>
+                    </div>
+                  </label>
+                  <label class="studio-chip-option">
+                    <input type="radio" name="studio_shell" value="top-nav" onchange="onStudioShellChange(this.value)">
+                    <div class="studio-chip-box">
+                      <i data-lucide="panel-top" class="ico-sm"></i>
+                      <div class="studio-chip-text">
+                        <span class="studio-chip-title" data-i18n="design_studio.shell_top">Верхняя шапка</span>
+                        <span class="studio-chip-desc" data-i18n="design_studio.shell_top_desc">Горизонтальное меню на всю ширину</span>
+                      </div>
+                    </div>
+                  </label>
+                  <label class="studio-chip-option">
+                    <input type="radio" name="studio_shell" value="floating-dock" onchange="onStudioShellChange(this.value)">
+                    <div class="studio-chip-box">
+                      <i data-lucide="app-window" class="ico-sm"></i>
+                      <div class="studio-chip-text">
+                        <span class="studio-chip-title" data-i18n="design_studio.shell_island">Плавающий остров</span>
+                        <span class="studio-chip-desc" data-i18n="design_studio.shell_island_desc">Стеклянная парящая панель</span>
+                      </div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Опции для шапки (Top-Nav) - показываются только если выбран режим top-nav -->
+              <div class="studio-sub-panel" id="studio-top-nav-options" style="display: none;">
+                <div class="studio-field-group">
+                  <label class="settings-field-label">
+                    <span data-i18n="design_studio.top_nav_layout">Раскладка верхней шапки</span>
+                  </label>
+                  <div class="studio-toggle-group" id="studio-top-nav-layout-toggle">
+                    <button type="button" class="studio-toggle-btn active" data-value="compact-more" onclick="setStudioTopNavLayout('compact-more')" data-i18n="design_studio.top_nav_compact_more">Основные + Ещё ▾</button>
+                    <button type="button" class="studio-toggle-btn" data-value="grouped" onclick="setStudioTopNavLayout('grouped')" data-i18n="design_studio.top_nav_grouped">Группировка ▾</button>
+                    <button type="button" class="studio-toggle-btn" data-value="icons-pill" onclick="setStudioTopNavLayout('icons-pill')" data-i18n="design_studio.top_nav_icons_pill">Иконочный док</button>
+                  </div>
+                </div>
+                <div class="studio-field-group">
+                  <label class="settings-field-label">
+                    <span data-i18n="design_studio.top_nav_tasks_mode">Виджет фоновых задач</span>
+                  </label>
+                  <div class="studio-toggle-group" id="studio-top-nav-tasks-toggle">
+                    <button type="button" class="studio-toggle-btn active" data-value="hud" onclick="setStudioTopNavTasksMode('hud')" data-i18n="design_studio.top_nav_tasks_hud">HUD-пилюля (88px)</button>
+                    <button type="button" class="studio-toggle-btn" data-value="fixed-bar" onclick="setStudioTopNavTasksMode('fixed-bar')" data-i18n="design_studio.top_nav_tasks_bar">Инфо-панель (220px)</button>
+                  </div>
+                </div>
+                <div class="studio-field-group">
+                  <label class="settings-field-label">
+                    <span data-i18n="design_studio.tasks_view_mode">Отображение подробностей</span>
+                  </label>
+                  <div class="studio-toggle-group" id="studio-tasks-view-toggle">
+                    <button type="button" class="studio-toggle-btn active" data-value="popup" onclick="setStudioTasksViewMode('popup')" data-i18n="design_studio.tasks_view_popup">Выпадающее окно</button>
+                    <button type="button" class="studio-toggle-btn" data-value="drawer" onclick="setStudioTasksViewMode('drawer')" data-i18n="design_studio.tasks_view_drawer">Боковая панель (Drawer)</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Ограничение ширины контента -->
+              <div class="studio-field-group">
+                <label class="settings-field-label">
+                  <span data-i18n="design_studio.content_width">Ширина контентной зоны</span>
+                </label>
+                <div class="studio-toggle-group" id="studio-container-width-toggle">
+                  <button type="button" class="studio-toggle-btn active" data-value="fluid" onclick="setStudioContainerWidth('fluid')" data-i18n="design_studio.width_fluid">Fluid (100%)</button>
+                  <button type="button" class="studio-toggle-btn" data-value="boxed" onclick="setStudioContainerWidth('boxed')" data-i18n="design_studio.width_boxed">Boxed (1500px)</button>
+                </div>
+              </div>
+
+              <!-- Плотность интерфейса -->
+              <div class="studio-field-group">
+                <label class="settings-field-label">
+                  <span data-i18n="design_studio.density">Плотность верстки (Density)</span>
+                </label>
+                <div class="studio-toggle-group" id="studio-density-toggle">
+                  <button type="button" class="studio-toggle-btn" data-value="compact" onclick="setStudioDensity('compact')" data-i18n="design_studio.density_compact">Компактная</button>
+                  <button type="button" class="studio-toggle-btn active" data-value="comfortable" onclick="setStudioDensity('comfortable')" data-i18n="design_studio.density_comfortable">Комфортная</button>
+                  <button type="button" class="studio-toggle-btn" data-value="spacious" onclick="setStudioDensity('spacious')" data-i18n="design_studio.density_spacious">Просторная</button>
+                </div>
+              </div>
+
+              <!-- Полосы прокрутки (Scrollbar) -->
+              <div class="studio-field-group">
+                <label class="settings-field-label">
+                  <span data-i18n="design_studio.scrollbar_title">Полосы прокрутки</span>
+                  <span class="settings-field-hint">(режим отображения и поведение)</span>
+                </label>
+                <div class="studio-toggle-group" id="studio-scrollbar-mode-toggle">
+                  <button type="button" class="studio-toggle-btn active" data-value="autohide" onclick="setStudioScrollbarMode('autohide')" data-i18n="settings.scrollbar_autohide">Автоскрытие</button>
+                  <button type="button" class="studio-toggle-btn" data-value="styled" onclick="setStudioScrollbarMode('styled')" data-i18n="settings.scrollbar_styled">Тонкие</button>
+                  <button type="button" class="studio-toggle-btn" data-value="hidden" onclick="setStudioScrollbarMode('hidden')" data-i18n="settings.scrollbar_hidden">Скрытые</button>
+                  <button type="button" class="studio-toggle-btn" data-value="native" onclick="setStudioScrollbarMode('native')" data-i18n="settings.scrollbar_native">Системные</button>
+                </div>
+              </div>
+
+              <!-- Цвет бегунка полосы прокрутки -->
+              <div style="margin-top: 14px; margin-bottom: 6px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px;">
+                  <label class="settings-field-label" style="margin-bottom: 0;">
+                    <span data-i18n="design_studio.scrollbar_color">Цвет полосы прокрутки</span>
+                    <span class="settings-field-hint">(пресет или свой оттенок)</span>
+                  </label>
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <span style="font-size:12px; font-family:var(--font-mono); color:var(--text-muted);" id="studio-scrollbar-hex-label">#00F0FF</span>
+                    <input type="color" id="studio-scrollbar-color-input" value="#00F0FF" oninput="onStudioCustomScrollbarColorInput(this.value)" style="width:28px; height:28px; border:none; padding:0; background:transparent; cursor:pointer; border-radius:50%;">
+                  </div>
+                </div>
+                <div class="studio-swatches-grid" id="studio-scrollbar-swatches">
+                  <!-- Swatches injected by app.js -->
+                </div>
+              </div>
+
+              <!-- Сетка постеров -->
+              <div class="studio-field-group">
+                <label class="settings-field-label">
+                  <span data-i18n="design_studio.poster_size">Масштаб постеров в библиотеке</span>
+                </label>
+                <div class="studio-toggle-group" id="studio-poster-size-toggle">
+                  <button type="button" class="studio-toggle-btn" data-value="xs" onclick="setStudioPosterSize('xs')">XS</button>
+                  <button type="button" class="studio-toggle-btn" data-value="sm" onclick="setStudioPosterSize('sm')">SM</button>
+                  <button type="button" class="studio-toggle-btn active" data-value="md" onclick="setStudioPosterSize('md')">MD</button>
+                  <button type="button" class="studio-toggle-btn" data-value="lg" onclick="setStudioPosterSize('lg')">LG</button>
+                  <button type="button" class="studio-toggle-btn" data-value="xl" onclick="setStudioPosterSize('xl')">XL</button>
+                </div>
+              </div>
+
+              <!-- Стиль карточек библиотеки -->
+              <div class="studio-field-group">
+                <label class="settings-field-label">
+                  <span data-i18n="design_studio.card_style">Стиль карточки постера</span>
+                </label>
+                <div class="studio-toggle-group" id="studio-card-style-toggle">
+                  <button type="button" class="studio-toggle-btn active" data-value="neoglass" onclick="setStudioCardStyle('neoglass')" data-i18n="design_studio.card_neo_glass">Neo-Glass</button>
+                  <button type="button" class="studio-toggle-btn" data-value="cinematic" onclick="setStudioCardStyle('cinematic')" data-i18n="design_studio.card_cinematic">Cinematic</button>
+                  <button type="button" class="studio-toggle-btn" data-value="cyber" onclick="setStudioCardStyle('cyber')" data-i18n="design_studio.card_cyber">Cyber HUD</button>
+                  <button type="button" class="studio-toggle-btn" data-value="minimal" onclick="setStudioCardStyle('minimal')" data-i18n="design_studio.card_minimal">Минимал</button>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- БЛОК 3: ЦВЕТОВАЯ ПАЛИТРА И АКЦЕНТЫ -->
+          <div class="settings-section-card studio-card" data-studio-card="themes">
+            <div class="settings-card-header">
+              <div class="settings-card-header-left">
+                <div class="settings-card-icon-badge"><i data-lucide="paint-bucket"></i></div>
+                <div class="settings-card-title-wrap">
+                  <h3 data-i18n="design_studio.colors_title">Цветовая палитра и акценты</h3>
+                  <p class="subtitle" data-i18n="design_studio.colors_subtitle">Глубина темного фона, неоновые акценты и семантические маркеры</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- 5 калиброванных палитр защиты зрения -->
+            <div style="margin-top: 18px; margin-bottom: 22px; border-bottom: 1px dashed var(--border); padding-bottom: 18px;">
+              <label class="settings-field-label" style="margin-bottom: 8px;">
+                <span data-i18n="design_studio.system_themes">Эргономичные темы защиты зрения</span>
+                <span class="settings-field-hint" data-i18n="design_studio.system_themes_sub">(калиброванные палитры без утомления глаз)</span>
+              </label>
+              <div class="studio-themes-grid">
+                <div class="studio-theme-choice-card active" data-theme-choice="slate" onclick="selectTheme('slate')">
+                  <div class="studio-theme-palette-preview">
+                    <span class="studio-theme-palette-color" style="background:#0b0f19;"></span>
+                    <span class="studio-theme-palette-color" style="background:#131c2e;"></span>
+                    <span class="studio-theme-palette-color" style="background:#00F0FF;"></span>
+                  </div>
+                  <div class="studio-theme-choice-name">Nordic Slate</div>
+                  <div style="font-size:11px; color:var(--text-muted);" data-i18n="design_studio.theme_slate_desc">Холодный графит и морозная сталь для повседневной работы</div>
+                </div>
+                <div class="studio-theme-choice-card" data-theme-choice="oled" onclick="selectTheme('oled')">
+                  <div class="studio-theme-palette-preview">
+                    <span class="studio-theme-palette-color" style="background:#000000;"></span>
+                    <span class="studio-theme-palette-color" style="background:#0a0a0a;"></span>
+                    <span class="studio-theme-palette-color" style="background:#00F0FF;"></span>
+                  </div>
+                  <div class="studio-theme-choice-name">OLED Void</div>
+                  <div style="font-size:11px; color:var(--text-muted);" data-i18n="design_studio.theme_oled_desc">Абсолютный черный 0 nit и хирургический титан</div>
+                </div>
+                <div class="studio-theme-choice-card" data-theme-choice="indigo" onclick="selectTheme('indigo')">
+                  <div class="studio-theme-palette-preview">
+                    <span class="studio-theme-palette-color" style="background:#0a0b14;"></span>
+                    <span class="studio-theme-palette-color" style="background:#111425;"></span>
+                    <span class="studio-theme-palette-color" style="background:#818cf8;"></span>
+                  </div>
+                  <div class="studio-theme-choice-name">Deep Midnight</div>
+                  <div style="font-size:11px; color:var(--text-muted);" data-i18n="design_studio.theme_indigo_desc">Глубокий ночной индиго и барвинковый акцент</div>
+                </div>
+                <div class="studio-theme-choice-card" data-theme-choice="pine" onclick="selectTheme('pine')">
+                  <div class="studio-theme-palette-preview">
+                    <span class="studio-theme-palette-color" style="background:#070f0b;"></span>
+                    <span class="studio-theme-palette-color" style="background:#0e1c15;"></span>
+                    <span class="studio-theme-palette-color" style="background:#34d399;"></span>
+                  </div>
+                  <div class="studio-theme-choice-name">Emerald Spruce</div>
+                  <div style="font-size:11px; color:var(--text-muted);" data-i18n="design_studio.theme_pine_desc">Хвойный сланец и мягкий шалфей (минимальное утомление)</div>
+                </div>
+                <div class="studio-theme-choice-card" data-theme-choice="paper" onclick="selectTheme('paper')">
+                  <div class="studio-theme-palette-preview">
+                    <span class="studio-theme-palette-color" style="background:#f4f5f7;"></span>
+                    <span class="studio-theme-palette-color" style="background:#ffffff;"></span>
+                    <span class="studio-theme-palette-color" style="background:#2563eb;"></span>
+                  </div>
+                  <div class="studio-theme-choice-name">Daylight Paper</div>
+                  <div style="font-size:11px; color:var(--text-muted);" data-i18n="design_studio.theme_paper_desc">Матовая типографская бумага для светлых комнат</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Базовый нейтральный тон -->
+            <div style="margin-bottom: 20px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px;">
+                <label class="settings-field-label" style="margin-bottom: 0;">
+                  <span data-i18n="design_studio.base_neutral">Базовый тон подложки</span>
+                  <span class="settings-field-hint">(нейтральный оттенок интерфейса)</span>
+                </label>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span style="font-size:12px; font-family:var(--font-mono); color:var(--text-muted);" id="studio-base-tone-hex-label">#0B0F19</span>
+                  <input type="color" id="studio-base-tone-color-input" value="#0b0f19" oninput="onStudioCustomBaseToneInput(this.value)" style="width:28px; height:28px; border:none; padding:0; background:transparent; cursor:pointer; border-radius:50%;">
+                </div>
+              </div>
+              <div class="studio-swatches-grid" id="studio-base-swatches">
+                <!-- OLED True Black, Obsidian, Midnight, Slate, Stone, Zinc, Clean Light, Custom -->
+              </div>
+            </div>
+
+            <!-- Текстура и микрорельеф подложки -->
+            <div style="margin-bottom: 20px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px;">
+                <label class="settings-field-label" style="margin-bottom: 0;">
+                  <span data-i18n="design_studio.bg_texture">Текстура подложки</span>
+                  <span class="settings-field-hint">(матовое микрозерно или сплошной цвет)</span>
+                </label>
+                <span style="font-size:12px; font-family:var(--font-mono); color:var(--text-muted);" id="studio-bg-texture-label">Зерно</span>
+              </div>
+              <div class="studio-toggle-group" id="studio-bg-texture-toggle">
+                <button class="studio-toggle-btn active" data-value="grain" onclick="setStudioBgTexture('grain')" data-i18n="design_studio.texture_grain">Зерно</button>
+                <button class="studio-toggle-btn" data-value="solid" onclick="setStudioBgTexture('solid')" data-i18n="design_studio.texture_solid">Сплошная</button>
+              </div>
+            </div>
+
+            <!-- Главный акцентный цвет -->
+            <div style="margin-bottom: 16px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px;">
+                <label class="settings-field-label" style="margin-bottom: 0;">
+                  <span data-i18n="design_studio.accent_color">Главный акцентный цвет</span>
+                  <span class="settings-field-hint">(кнопки, активные элементы, прогресс)</span>
+                </label>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span style="font-size:12px; font-family:var(--font-mono); color:var(--text-muted);" id="studio-accent-hex-label">#00F0FF</span>
+                  <input type="color" id="studio-accent-color-input" value="#00F0FF" oninput="onStudioCustomAccentInput(this.value)" style="width:28px; height:28px; border:none; padding:0; background:transparent; cursor:pointer; border-radius:50%;">
+                </div>
+              </div>
+              <div class="studio-swatches-grid" id="studio-accent-swatches">
+                <!-- Teal, Electric Purple, Cyber Rose, Emerald, Gold Amber, Sky Blue, Blood Red -->
+              </div>
+            </div>
+          </div>
+
+          <!-- БЛОК: СТИЛИ КАРТОЧЕК МЕДИАТЕКИ И КОЛЛЕКЦИЙ -->
+          <div class="settings-section-card studio-card" data-studio-card="cards">
+            <div class="settings-card-header">
+              <div class="settings-card-header-left">
+                <div class="settings-card-icon-badge"><i data-lucide="layout-grid"></i></div>
+                <div class="settings-card-title-wrap">
+                  <h3 data-i18n="design_studio.cards_hub_title">Стили карточек медиатеки и коллекций</h3>
+                  <p class="subtitle" data-i18n="design_studio.cards_hub_subtitle">Единый центр настройки отображения постеров, саг и франшиз</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Стили постеров в библиотеке -->
+            <div style="margin-top: 18px; margin-bottom: 20px;">
+              <label class="settings-field-label" style="margin-bottom: 8px;">
+                <span data-i18n="design_studio.library_cards_title">Стиль постеров в библиотеке</span>
+              </label>
+              <div class="studio-cards-grid">
+                <div class="studio-card-option studio-card-poster-option active" data-card-style="neoglass" onclick="setCardStyle('neoglass')">
+                  <div class="studio-card-option-icon"><i data-lucide="layers" class="ico-xs"></i></div>
+                  <span class="studio-card-option-title" data-i18n="card_style.neoglass_title">Neo-Glass</span>
+                  <span class="studio-card-option-desc" data-i18n="card_style.neoglass_desc">Парящая карточка со стеклянной панелью метаданных и неоновой полосой прогресса.</span>
+                </div>
+                <div class="studio-card-option studio-card-poster-option" data-card-style="cinematic" onclick="setCardStyle('cinematic')">
+                  <div class="studio-card-option-icon"><i data-lucide="film" class="ico-xs"></i></div>
+                  <span class="studio-card-option-title" data-i18n="card_style.cinematic_title">Cinematic</span>
+                  <span class="studio-card-option-desc" data-i18n="card_style.cinematic_desc">Постер на весь фон с градиентным затемнением снизу и микро-бейджем серий.</span>
+                </div>
+                <div class="studio-card-option studio-card-poster-option" data-card-style="classic" onclick="setCardStyle('classic')">
+                  <div class="studio-card-option-icon"><i data-lucide="layout-template" class="ico-xs"></i></div>
+                  <span class="studio-card-option-title" data-i18n="card_style.classic_title">Classic</span>
+                  <span class="studio-card-option-desc" data-i18n="card_style.classic_desc">Традиционный вид со сплошной полосой прогресса под постером.</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Стили карточек коллекций и саг -->
+            <div style="margin-top: 18px; border-top: 1px dashed var(--border); padding-top: 16px;">
+              <label class="settings-field-label" style="margin-bottom: 8px;">
+                <span data-i18n="design_studio.collections_cards_title">Стиль карточек коллекций и саг</span>
+              </label>
+              <div class="studio-cards-grid">
+                <div class="studio-card-option studio-card-coll-option active" data-coll-card-style="classic" onclick="setCollectionsCardStyle('classic')">
+                  <div class="studio-card-option-icon"><i data-lucide="layout-template" class="ico-xs"></i></div>
+                  <span class="studio-card-option-title" data-i18n="card_style.classic_title">Классический</span>
+                  <span class="studio-card-option-desc" data-i18n="collections_card_style.classic_desc">Оригинальный вид коллекций со встроенным неоновым баром прогресса фильмов на постере, счетчиком частей и процентом.</span>
+                </div>
+                <div class="studio-card-option studio-card-coll-option" data-coll-card-style="neoglass" onclick="setCollectionsCardStyle('neoglass')">
+                  <div class="studio-card-option-icon"><i data-lucide="layers" class="ico-xs"></i></div>
+                  <span class="studio-card-option-title" data-i18n="card_style.neoglass_title">Neo-Glass</span>
+                  <span class="studio-card-option-desc" data-i18n="card_style.neoglass_desc">Чистый монолитный постер с парящим стеклянным статусом в углу, ультратонким 3px микро-прогрессом и компактной строкой качества.</span>
+                </div>
+                <div class="studio-card-option studio-card-coll-option" data-coll-card-style="cinematic" onclick="setCollectionsCardStyle('cinematic')">
+                  <div class="studio-card-option-icon"><i data-lucide="film" class="ico-xs"></i></div>
+                  <span class="studio-card-option-title" data-i18n="card_style.cinematic_title">Cinematic</span>
+                  <span class="studio-card-option-desc" data-i18n="card_style.cinematic_desc">Постер с мягким кинематографичным затемнением снизу, интегрированным статусом и минималистичной строкой метаданных.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- БЛОК: ПОИСК И HUD-ДИНАМИКА -->
+          <div class="settings-section-card studio-card" data-studio-card="search">
+            <div class="settings-card-header">
+              <div class="settings-card-header-left">
+                <div class="settings-card-icon-badge"><i data-lucide="search"></i></div>
+                <div class="settings-card-title-wrap">
+                  <h3 data-i18n="design_studio.search_hub_title">Поиск и HUD-динамика</h3>
+                  <p class="subtitle" data-i18n="design_studio.search_hub_subtitle">Расположение строки поиска и индикация этапов опроса трекеров</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Расположение строки поиска -->
+            <div style="margin-top: 18px; margin-bottom: 20px;">
+              <label class="settings-field-label" style="margin-bottom: 8px;">
+                <span data-i18n="search_layout.section_title">Расположение строки поиска</span>
+              </label>
+              <div class="studio-cards-grid">
+                <div class="studio-card-option studio-search-layout-option active" data-search-layout="spotlight_bar" onclick="setSearchLayoutStyle('spotlight_bar')">
+                  <div class="studio-card-option-icon"><i data-lucide="search" class="ico-xs"></i></div>
+                  <span class="studio-card-option-title" data-i18n="search_layout.spotlight_bar_title">Центральный Spotlight Bar</span>
+                  <span class="studio-card-option-desc" data-i18n="search_layout.spotlight_bar_desc">Гармоничная стеклянная капсула по центру шапки со свободным размещением шортката и открытием парящего поиска.</span>
+                </div>
+                <div class="studio-card-option studio-search-layout-option" data-search-layout="action_btn" onclick="setSearchLayoutStyle('action_btn')">
+                  <div class="studio-card-option-icon"><i data-lucide="sliders" class="ico-xs"></i></div>
+                  <span class="studio-card-option-title" data-i18n="search_layout.action_btn_title">Кнопка поиска</span>
+                  <span class="studio-card-option-desc" data-i18n="search_layout.action_btn_desc">Компактная кнопка с вызовом диалога быстрого поиска.</span>
+                </div>
+                <div class="studio-card-option studio-search-layout-option" data-search-layout="classic_full" onclick="setSearchLayoutStyle('classic_full')">
+                  <div class="studio-card-option-icon"><i data-lucide="layout-template" class="ico-xs"></i></div>
+                  <span class="studio-card-option-title" data-i18n="search_layout.classic_full_title">Классическая строка</span>
+                  <span class="studio-card-option-desc" data-i18n="search_layout.classic_full_desc">Полноразмерная стандартная строка в шапке библиотеки.</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Стиль прогресса сканирования трекеров -->
+            <div style="margin-top: 18px; border-top: 1px dashed var(--border); padding-top: 16px;">
+              <label class="settings-field-label" style="margin-bottom: 8px;">
+                <span data-i18n="search_style.section_title">Дизайн прогресса поиска</span>
+              </label>
+              <div class="studio-cards-grid">
+                <div class="studio-card-option studio-search-progress-option active" data-search-progress="vanguard" onclick="setSearchProgressStyle('vanguard')">
+                  <div class="studio-card-option-icon"><i data-lucide="cpu" class="ico-xs"></i></div>
+                  <span class="studio-card-option-title" data-i18n="search_style.vanguard_title">Vanguard HUD</span>
+                  <span class="studio-card-option-desc" data-i18n="search_style.vanguard_desc">Hi-Tech капсула со статусной плашкой и счетчиком этапов опроса.</span>
+                </div>
+                <div class="studio-card-option studio-search-progress-option" data-search-progress="laserstrip" onclick="setSearchProgressStyle('laserstrip')">
+                  <div class="studio-card-option-icon"><i data-lucide="activity" class="ico-xs"></i></div>
+                  <span class="studio-card-option-title" data-i18n="search_style.laserstrip_title">Laser Strip</span>
+                  <span class="studio-card-option-desc" data-i18n="search_style.laserstrip_desc">Неоновый лазерный луч с градиентным переливом по краю.</span>
+                </div>
+                <div class="studio-card-option studio-search-progress-option" data-search-progress="micropill" onclick="setSearchProgressStyle('micropill')">
+                  <div class="studio-card-option-icon"><i data-lucide="tag" class="ico-xs"></i></div>
+                  <span class="studio-card-option-title" data-i18n="search_style.micropill_title">Micro-Pill</span>
+                  <span class="studio-card-option-desc" data-i18n="search_style.micropill_desc">Компактная плашка со светящимся пульсирующим индикатором.</span>
+                </div>
+                <div class="studio-card-option studio-search-progress-option" data-search-progress="smartbutton" onclick="setSearchProgressStyle('smartbutton')">
+                  <div class="studio-card-option-icon"><i data-lucide="play" class="ico-xs"></i></div>
+                  <span class="studio-card-option-title" data-i18n="search_style.smartbutton_title">Smart Button</span>
+                  <span class="studio-card-option-desc" data-i18n="search_style.smartbutton_desc">Интеграция прогресса прямо в кнопку запуска поиска.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- БЛОК 4: МАТЕРИАЛЫ, СТЕКЛО И ГЕОМЕТРИЯ -->
+          <div class="settings-section-card studio-card" data-studio-card="badges">
+            <div class="settings-card-header">
+              <div class="settings-card-header-left">
+                <div class="settings-card-icon-badge"><i data-lucide="sliders-horizontal"></i></div>
+                <div class="settings-card-title-wrap">
+                  <h3 data-i18n="design_studio.materials_title">Материалы, геометрия и стекломорфизм</h3>
+                  <p class="subtitle" data-i18n="design_studio.materials_subtitle">Скругление углов, сила матового размытия и неоновое свечение</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="studio-sliders-grid">
+              <!-- Скругление углов (Border Radius) -->
+              <div class="studio-slider-item">
+                <div class="studio-slider-header">
+                  <span class="studio-slider-label" data-i18n="design_studio.radius">Скругление углов (Border Radius)</span>
+                  <span class="studio-slider-val" id="studio-radius-val">12px</span>
+                </div>
+                <input type="range" class="studio-range" id="studio-radius-slider" min="0" max="24" value="12" step="2" oninput="onStudioRadiusChange(this.value)">
+                <div class="studio-slider-ticks">
+                  <span>0px (Sharp)</span>
+                  <span>8px</span>
+                  <span>14px</span>
+                  <span>24px (Soft)</span>
+                </div>
+              </div>
+
+              <!-- Размытие стекла (Backdrop Blur) -->
+              <div class="studio-slider-item">
+                <div class="studio-slider-header">
+                  <span class="studio-slider-label" data-i18n="design_studio.blur">Размытие матового стекла (Blur)</span>
+                  <span class="studio-slider-val" id="studio-blur-val">16px</span>
+                </div>
+                <input type="range" class="studio-range" id="studio-blur-slider" min="0" max="32" value="16" step="2" oninput="onStudioBlurChange(this.value)">
+                <div class="studio-slider-ticks">
+                  <span>0px (Flat/Solid)</span>
+                  <span>8px</span>
+                  <span>16px</span>
+                  <span>32px (Frosted)</span>
+                </div>
+                <div class="studio-field-hint studio-gpu-tip" style="margin-top: 8px; display: flex; align-items: flex-start; gap: 6px; padding: 6px 10px; border-radius: var(--radius-sm, 6px); background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.2); color: var(--text-muted); font-size: 11.5px; line-height: 1.4;">
+                  <i data-lucide="info" class="ico-xs" style="color: var(--teal); flex-shrink: 0; margin-top: 1px;"></i>
+                  <span data-i18n="design_studio.gpu_blur_tip">Tip: Эффект стекла (размытие подложки / backdrop-filter) нагружает видеокарту при скроллинге. Для слабой графики рекомендуется значение 0px.</span>
+                </div>
+              </div>
+
+              <!-- Прозрачность панелей (Surface Opacity) -->
+              <div class="studio-slider-item">
+                <div class="studio-slider-header">
+                  <span class="studio-slider-label" data-i18n="design_studio.opacity">Прозрачность панелей</span>
+                  <span class="studio-slider-val" id="studio-opacity-val">85%</span>
+                </div>
+                <input type="range" class="studio-range" id="studio-opacity-slider" min="30" max="100" value="85" step="5" oninput="onStudioOpacityChange(this.value)">
+                <div class="studio-slider-ticks">
+                  <span>30% (Тонкое)</span>
+                  <span>65%</span>
+                  <span>85%</span>
+                  <span>100% (Глухое)</span>
+                </div>
+              </div>
+
+              <!-- Неоновое свечение (Glow Aura) -->
+              <div class="studio-slider-item">
+                <div class="studio-slider-header">
+                  <span class="studio-slider-label" data-i18n="design_studio.glow">Интенсивность неонового свечения (Glow)</span>
+                  <span class="studio-slider-val" id="studio-glow-val">Medium</span>
+                </div>
+                <input type="range" class="studio-range" id="studio-glow-slider" min="0" max="3" value="2" step="1" oninput="onStudioGlowChange(this.value)">
+                <div class="studio-slider-ticks">
+                  <span>Выкл</span>
+                  <span>Мягкое</span>
+                  <span>Яркое</span>
+                  <span>Ultra</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ПРАВАЯ КОЛОНКА: ИНТЕРАКТИВНАЯ ВИЗУАЛЬНАЯ СЦЕНА (LIVE PREVIEW) -->
+        <div class="design-studio-preview-wrap">
+          <div class="studio-preview-card">
+            <div class="studio-preview-header">
+              <div class="studio-preview-header-top">
+                <div class="studio-preview-title-wrap">
+                  <div class="studio-preview-dot"></div>
+                  <span class="studio-preview-title" data-i18n="design_studio.live_preview">Интерактивная сцена</span>
+                </div>
+                <span class="badge badge-secondary studio-preview-badge" data-i18n="design_studio.realtime">Real-time</span>
+              </div>
+              <div class="studio-preview-mode-tabs" role="tablist">
+                <button class="studio-preview-tab-btn active" data-preview-mode="card" onclick="setStudioPreviewMode('card')" data-i18n="design_studio.preview_card">Карточка</button>
+                <button class="studio-preview-tab-btn" data-preview-mode="collections" onclick="setStudioPreviewMode('collections')" data-i18n="design_studio.preview_collections">Саги</button>
+                <button class="studio-preview-tab-btn" data-preview-mode="search" onclick="setStudioPreviewMode('search')" data-i18n="design_studio.preview_search">Поиск</button>
+                <button class="studio-preview-tab-btn" data-preview-mode="typography" onclick="setStudioPreviewMode('typography')" data-i18n="design_studio.preview_typography">Шрифты</button>
+                <button class="studio-preview-tab-btn" data-preview-mode="badges" onclick="setStudioPreviewMode('badges')" data-i18n="design_studio.preview_badges">Бейджи</button>
+                <button class="studio-preview-tab-btn" data-preview-mode="queue" onclick="setStudioPreviewMode('queue')" data-i18n="design_studio.preview_queue">Очередь</button>
+                <button class="studio-preview-tab-btn" data-preview-mode="form" onclick="setStudioPreviewMode('form')" data-i18n="design_studio.preview_form">Элементы UI</button>
+              </div>
+            </div>
+
+            <div class="studio-preview-canvas" id="studio-preview-canvas">
+              <!-- Интерактивные компоненты рендерятся и стилизуются здесь -->
+            </div>
+
+            <!-- Панель статуса текущих примененных значений -->
+            <div class="studio-preview-footer">
+              <div class="studio-preview-code-summary" id="studio-preview-code-summary">
+                <!-- Сводка CSS-переменных -->
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
     <!-- НАСТРОЙКИ -->
     <section id="tab-settings" class="tab-panel">
       <div class="panel-sticky-header">
@@ -1271,6 +2383,20 @@
 
       <!-- ПАНЕЛЬ 1: ОБЩИЕ -->
       <div id="settings-general" class="settings-panel active">
+        <!-- Навигационные чипы разделов общих настроек -->
+        <div class="settings-subnav-bar" id="settings-general-subnav">
+          <div class="settings-subnav-scroll">
+            <a href="#card-system-apikey" class="settings-subnav-chip active" onclick="scrollToSettingsCard('card-system-apikey', event)"><i data-lucide="key" class="ico-xxs"></i><span data-i18n="settings.chip_apikey">API & Доступ</span></a>
+            <a href="#card-interface" class="settings-subnav-chip" onclick="scrollToSettingsCard('card-interface', event)"><i data-lucide="palette" class="ico-xxs"></i><span data-i18n="settings.chip_interface">Интерфейс</span></a>
+            <a href="#card-design" class="settings-subnav-chip" onclick="scrollToSettingsCard('card-design', event)"><i data-lucide="layout-template" class="ico-xxs"></i><span data-i18n="settings.chip_design">Дизайн</span></a>
+            <a href="#card-folders" class="settings-subnav-chip" onclick="scrollToSettingsCard('card-folders', event)"><i data-lucide="folder-tree" class="ico-xxs"></i><span data-i18n="settings.chip_folders">Папки и Имена</span></a>
+            <a href="#card-extra-files" class="settings-subnav-chip" onclick="scrollToSettingsCard('card-extra-files', event)"><i data-lucide="file-symlink" class="ico-xxs"></i><span data-i18n="settings.chip_extra">Экстра-файлы</span></a>
+            <a href="#card-hardlinks" class="settings-subnav-chip" onclick="scrollToSettingsCard('card-hardlinks', event)"><i data-lucide="link-2" class="ico-xxs"></i><span data-i18n="settings.chip_hardlinks">Hardlinks</span></a>
+            <a href="#card-autosearch" class="settings-subnav-chip" onclick="scrollToSettingsCard('card-autosearch', event)"><i data-lucide="search" class="ico-xxs"></i><span data-i18n="settings.chip_autosearch">Автопоиск</span></a>
+            <a href="#card-experimental-settings" class="settings-subnav-chip" onclick="scrollToSettingsCard('card-experimental-settings', event)"><i data-lucide="flask-conical" class="ico-xxs"></i><span data-i18n="settings.chip_experimental">Эксперименты</span></a>
+          </div>
+        </div>
+
         <!-- API Ключ -->
         <div class="settings-section-card" id="card-system-apikey">
           <div class="settings-card-header">
@@ -1310,15 +2436,15 @@
         </div>
 
         <!-- Интерфейс -->
-        <div class="settings-section-card">
-          <div class="settings-card-header">
+        <div class="settings-section-card" id="card-interface">
+          <div class="settings-card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
             <div class="settings-card-header-left">
               <div class="settings-card-icon-badge">
-                <i data-lucide="palette"></i>
+                <i data-lucide="globe"></i>
               </div>
               <div class="settings-card-title-wrap">
-                <h3 data-i18n="settings.interface_title">Интерфейс</h3>
-                <p class="subtitle" data-i18n="settings.interface_subtitle">Язык, цветовая тема оформления, режим прокрутки и часовой пояс</p>
+                <h3 data-i18n="settings.regional_title">Региональные параметры</h3>
+                <p class="subtitle" data-i18n="settings.regional_subtitle">Язык интерфейса и часовой пояс для календаря, журнала и событий</p>
               </div>
             </div>
           </div>
@@ -1328,32 +2454,6 @@
               <select id="setting-language" class="input">
                 <option value="ru">Русский</option>
                 <option value="en">English</option>
-              </select>
-            </div>
-            <div class="settings-field-group">
-              <label class="settings-field-label" data-i18n="settings.theme">Тема</label>
-              <select id="setting-theme" class="input" onchange="selectTheme(this.value)">
-                <option value="dark" data-i18n="settings.theme_dark">Неоновая полночь</option>
-                <option value="obsidian" data-i18n="settings.theme_obsidian">Обсидиан (Obsidian Aurora)</option>
-                <option value="dracula" data-i18n="settings.theme_dracula">Дракула</option>
-                <option value="light" data-i18n="settings.theme_light">Полярный день</option>
-              </select>
-              <div class="settings-field-hint servarr-theme-note" data-i18n="settings.theme_servarr_note">В дизайне Servarr Classic используется собственная нейтральная палитра — выбранная тема применится к другим дизайнам.</div>
-            </div>
-            <div class="settings-field-group">
-              <label class="settings-field-label" data-i18n="settings.scrollbar">Полосы прокрутки</label>
-              <select id="setting-scrollbar" class="input" onchange="selectScrollbarMode(this.value)">
-                <option value="autohide" data-i18n="settings.scrollbar_autohide">Автоскрытие при прокрутке</option>
-                <option value="styled" data-i18n="settings.scrollbar_styled">Стилизованные (всегда видны)</option>
-                <option value="hidden" data-i18n="settings.scrollbar_hidden">Скрытые (без полос)</option>
-                <option value="native" data-i18n="settings.scrollbar_native">Системные (по умолчанию)</option>
-              </select>
-            </div>
-            <div class="settings-field-group">
-              <label class="settings-field-label"><span data-i18n="settings.glass">Эффекты стекла</span> <span class="settings-field-hint" data-i18n="settings.glass_hint">(размытие подложки, нагружает видеокарту)</span></label>
-              <select id="setting-glass" class="input" onchange="selectGlassMode(this.value)">
-                <option value="off" data-i18n="settings.glass_off">Выключено (рекомендуется)</option>
-                <option value="on" data-i18n="settings.glass_on">Включено (размытие подложки)</option>
               </select>
             </div>
             <div class="settings-field-group">
@@ -1887,7 +2987,7 @@
         </div>
 
         <!-- Дизайн интерфейса -->
-        <div class="settings-section-card" style="margin-bottom: 24px;">
+        <div class="settings-section-card" id="card-design" style="margin-bottom: 24px;">
           <div class="settings-card-header">
             <div class="settings-card-header-left">
               <div class="settings-card-icon-badge">
@@ -1903,38 +3003,39 @@
           </div>
 
           <div class="design-cards-grid">
-            <!-- 1. Классический дизайн -->
-            <div class="design-card" data-design-choice="classic" onclick="selectDesignSystem('classic')">
+            <!-- 1. Aliasarr Modern (По умолчанию) -->
+            <div class="design-card" data-design-choice="modern" onclick="selectDesignSystem('modern')">
               <div class="design-card-header">
-                <span class="design-card-badge badge-classic" data-i18n="settings.design_badge_classic">Классика</span>
+                <span class="design-card-badge badge-modern" data-i18n="settings.design_badge_modern">MODERN</span>
                 <div class="design-card-check"><i data-lucide="check" class="ico-xs"></i></div>
               </div>
-              <div class="design-card-preview preview-classic">
-                <div class="preview-classic-header">
+              <div class="design-card-preview preview-modern">
+                <div class="preview-modern-topbar">
                   <div class="preview-dot"></div>
-                  <div class="preview-line w-30"></div>
+                  <div class="preview-search-pill"></div>
                 </div>
-                <div class="preview-classic-body">
-                  <div class="preview-classic-sidebar">
-                    <div class="preview-item active"></div>
-                    <div class="preview-item"></div>
-                    <div class="preview-item"></div>
+                <div class="preview-modern-body">
+                  <div class="preview-modern-sidebar">
+                    <div class="preview-modern-item active"></div>
+                    <div class="preview-modern-item"></div>
+                    <div class="preview-modern-item"></div>
                   </div>
-                  <div class="preview-classic-content">
-                    <div class="preview-classic-card">
+                  <div class="preview-modern-content">
+                    <div class="preview-modern-stat-row">
+                      <div class="preview-modern-stat"></div>
+                      <div class="preview-modern-stat"></div>
+                    </div>
+                    <div class="preview-modern-card">
                       <div class="preview-line w-60"></div>
                       <div class="preview-line w-40 muted"></div>
-                    </div>
-                    <div class="preview-classic-card">
-                      <div class="preview-line w-50"></div>
                     </div>
                   </div>
                 </div>
               </div>
               <div class="design-card-info">
-                <div class="design-card-title" data-i18n="settings.design_classic_title">Классический Neo-Glass</div>
-                <div class="design-card-desc" data-i18n="settings.design_classic_desc">
-                  Фирменный минималистичный стиль Aliasarr: полупрозрачные стеклянные панели, компактные карточки и традиционная компоновка интерфейса.
+                <div class="design-card-title" data-i18n="settings.design_modern_title">Aliasarr Modern (По умолчанию)</div>
+                <div class="design-card-desc" data-i18n="settings.design_modern_desc">
+                  Инженерный эргономичный интерфейс: строгие контуры, высокая информационная плотность, отсутствие паразитного неонового шума и быстрая навигация.
                 </div>
               </div>
               <div class="design-card-footer">
@@ -1942,49 +3043,7 @@
               </div>
             </div>
 
-            <!-- 2. Авангард Luxe -->
-            <div class="design-card" data-design-choice="vanguard" onclick="selectDesignSystem('vanguard')">
-              <div class="design-card-header">
-                <span class="design-card-badge badge-vanguard" data-i18n="settings.design_badge_vanguard">AVANGARD LUXE</span>
-                <div class="design-card-check"><i data-lucide="check" class="ico-xs"></i></div>
-              </div>
-              <div class="design-card-preview preview-vanguard">
-                <div class="preview-vanguard-island">
-                  <div class="preview-vanguard-pill"></div>
-                  <div class="preview-vanguard-pill mini"></div>
-                </div>
-                <div class="preview-vanguard-body">
-                  <div class="preview-vanguard-sidebar">
-                    <div class="preview-vanguard-nav active"></div>
-                    <div class="preview-vanguard-nav"></div>
-                    <div class="preview-vanguard-nav"></div>
-                  </div>
-                  <div class="preview-vanguard-content">
-                    <div class="preview-vanguard-doublebezel">
-                      <div class="preview-vanguard-inner">
-                        <div class="preview-line w-50 accent"></div>
-                        <div class="preview-line w-70 muted"></div>
-                      </div>
-                    </div>
-                    <div class="preview-vanguard-doublebezel">
-                      <div class="preview-vanguard-inner">
-                        <div class="preview-line w-40"></div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div class="design-card-info">
-                <div class="design-card-title" data-i18n="settings.design_vanguard_title">Авангард Luxe</div>
-                <div class="design-card-desc" data-i18n="settings.design_vanguard_desc">
-                  Современный футуристичный стиль: парящие островные панели, мягкие закругления, плавные микро-анимации и глубокое матовое стекло.
-                </div>
-              </div>
-              <div class="design-card-footer">
-                <button class="btn btn-primary btn-small w-full" data-i18n="settings.btn_select_design">Выбрать стиль</button>
-              </div>
-            </div>
-            <!-- 3. Servarr Classic -->
+            <!-- 2. Servarr Classic -->
             <div class="design-card" data-design-choice="servarr" onclick="selectDesignSystem('servarr')">
               <div class="design-card-header">
                 <span class="design-card-badge badge-servarr" data-i18n="settings.design_badge_servarr">SERVARR</span>
@@ -2025,11 +3084,52 @@
                 <button class="btn btn-secondary btn-small w-full" data-i18n="settings.btn_select_design">Выбрать стиль</button>
               </div>
             </div>
+
+            <!-- 3. Студия дизайна (Custom Studio) -->
+            <div class="design-card" data-design-choice="studio" onclick="selectDesignSystem('studio')">
+              <div class="design-card-header">
+                <span class="design-card-badge badge-studio" data-i18n="settings.design_badge_studio">STUDIO</span>
+                <div class="design-card-check"><i data-lucide="check" class="ico-xs"></i></div>
+              </div>
+              <div class="design-card-preview preview-studio">
+                <div class="preview-studio-header">
+                  <div class="preview-studio-dot"></div>
+                  <div class="preview-studio-dot"></div>
+                  <div class="preview-studio-badges">
+                    <span class="preview-studio-chip">4K</span>
+                    <span class="preview-studio-chip">HDR</span>
+                  </div>
+                </div>
+                <div class="preview-studio-body">
+                  <div class="preview-studio-sidebar"></div>
+                  <div class="preview-studio-main">
+                    <div class="preview-studio-bar"></div>
+                    <div class="preview-studio-cards">
+                      <div class="preview-studio-box"></div>
+                      <div class="preview-studio-box"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="design-card-info">
+                <div class="design-card-title" data-i18n="settings.design_studio_title">Студия дизайна (Custom Studio)</div>
+                <div class="design-card-desc" data-i18n="settings.design_studio_desc">
+                  Полная свобода кастомизации: персональный навигационный каркас, глубокий конструктор бейджей, выбор типографики, уникальные темы и материалы стекломорфизма.
+                </div>
+              </div>
+              <div class="design-card-footer" style="display:flex; gap:8px;">
+                <button class="btn btn-secondary btn-small" style="flex:1;" data-i18n="settings.btn_select_design">Выбрать стиль</button>
+                <button class="btn btn-secondary btn-small" type="button" onclick="event.stopPropagation(); switchTab('design-studio');" title="Открыть расширенную Студию дизайна">
+                  <i data-lucide="layout-template" class="ico-xs"></i>
+                  <span data-i18n="design_studio.open_studio">Студия дизайна</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
         <!-- Папки и переименование по категориям -->
-        <div class="settings-section-card">
+        <div class="settings-section-card" id="card-folders">
           <div class="settings-card-header">
             <div class="settings-card-header-left">
               <div class="settings-card-icon-badge">
@@ -2110,6 +3210,50 @@
             </table>
           </div>
 
+          <!-- Интерактивная песочница переименования -->
+          <div class="naming-simulator-panel" id="naming-simulator-panel">
+            <div class="naming-simulator-header">
+              <div class="naming-simulator-title">
+                <i data-lucide="sliders-horizontal" class="ico-xs text-teal"></i>
+                <span data-i18n="settings.naming_sim_title">Живая песочница переименования</span>
+              </div>
+              <div class="naming-simulator-modes">
+                <button type="button" class="btn-sim-cat active" data-sim-cat="series" onclick="switchNamingSimCat('series')">
+                  <i data-lucide="tv" class="ico-xxs"></i> <span data-i18n="settings.cat_series">Сериалы</span>
+                </button>
+                <button type="button" class="btn-sim-cat" data-sim-cat="movie" onclick="switchNamingSimCat('movie')">
+                  <i data-lucide="film" class="ico-xxs"></i> <span data-i18n="settings.cat_movies">Фильмы</span>
+                </button>
+                <button type="button" class="btn-sim-cat" data-sim-cat="anime" onclick="switchNamingSimCat('anime')">
+                  <i data-lucide="clapperboard" class="ico-xxs"></i> <span data-i18n="settings.cat_anime">Аниме</span>
+                </button>
+              </div>
+            </div>
+            <div class="naming-simulator-body">
+              <div class="naming-sim-result-box">
+                <div class="naming-sim-result-meta">
+                  <span class="naming-sim-tag" data-i18n="settings.naming_sim_disk_preview">Файл на диске:</span>
+                  <span class="naming-sim-badge-ok"><i data-lucide="check-circle" class="ico-xxs"></i> <span data-i18n="settings.naming_sim_syntax_valid">Синтаксис корректен</span></span>
+                </div>
+                <div class="naming-sim-path-display">
+                  <span class="sim-path-root" id="naming-sim-root">/data/series/</span><span class="sim-path-folder" id="naming-sim-folder">Breaking Bad/Season 01/</span><span class="sim-path-file" id="naming-sim-filename">Breaking Bad - S01E01 - Pilot [WEBDL-1080p Proper].mkv</span>
+                </div>
+              </div>
+              <div class="naming-sim-quick-tokens">
+                <span class="naming-sim-tokens-title" data-i18n="settings.naming_sim_add_token">Быстрая вставка токена:</span>
+                <div class="naming-sim-tokens-list" id="naming-sim-tokens-list">
+                  <button type="button" class="token-chip" onclick="insertSimToken('{Series Title}')">{Series Title}</button>
+                  <button type="button" class="token-chip" onclick="insertSimToken('{Movie Title}')">{Movie Title}</button>
+                  <button type="button" class="token-chip" onclick="insertSimToken('({Release Year})')">({Release Year})</button>
+                  <button type="button" class="token-chip" onclick="insertSimToken('S{season:00}E{episode:00}')">S{season:00}E{episode:00}</button>
+                  <button type="button" class="token-chip" onclick="insertSimToken('{Episode Title}')">{Episode Title}</button>
+                  <button type="button" class="token-chip" onclick="insertSimToken('{Quality Full}')">{Quality Full}</button>
+                  <button type="button" class="token-chip" onclick="insertSimToken('{MediaInfo AudioCodec}')">{MediaInfo AudioCodec}</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div style="margin-top:16px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
             <button class="btn btn-primary" onclick="saveFolderSettings(this)" data-i18n="common.save">Сохранить</button>
             <button type="button" class="btn btn-secondary" onclick="fixAllMediaPermissions(this)" title="Рекурсивно применить права доступа (chmod 0777/0666) ко всем папкам медиатеки для Jellyfin / Plex">
@@ -2119,7 +3263,7 @@
         </div>
 
         <!-- Дополнительные файлы (Extra Files) -->
-        <div class="settings-section-card">
+        <div class="settings-section-card" id="card-extra-files">
           <div class="settings-card-header">
             <div class="settings-card-header-left">
               <div class="settings-card-icon-badge">
@@ -2156,7 +3300,7 @@
         </div>
 
         <!-- Жесткие ссылки (Hardlinks) -->
-        <div class="settings-section-card">
+        <div class="settings-section-card" id="card-hardlinks">
           <div class="settings-card-header">
             <div class="settings-card-header-left">
               <div class="settings-card-icon-badge">
@@ -2179,6 +3323,45 @@
               </label>
             </div>
 
+            <!-- Карточки-эксплейнеры Hardlinks -->
+            <div class="settings-explainer-card" style="grid-column: 1 / -1;">
+              <div class="explainer-box explainer-box-why">
+                <div class="explainer-tag"><i data-lucide="target" class="ico-xxs"></i> <span data-i18n="settings.explainer_why_title">Зачем это нужно</span></div>
+                <div class="explainer-text" data-i18n="settings.hardlink_why_desc">Позволяет воспроизводить фильмы в Jellyfin/Plex и одновременно раздавать торренты без удвоения дискового пространства (0 байт).</div>
+              </div>
+              <div class="explainer-box explainer-box-rec">
+                <div class="explainer-tag"><i data-lucide="check-circle" class="ico-xxs"></i> <span data-i18n="settings.explainer_rec_title">Рекомендуемое значение</span></div>
+                <div class="explainer-text" data-i18n="settings.hardlink_rec_desc">Включите, если загрузки и медиатека находятся на одном томе/диске (единый том в Docker).</div>
+              </div>
+              <div class="explainer-box explainer-box-warn">
+                <div class="explainer-tag"><i data-lucide="alert-triangle" class="ico-xxs"></i> <span data-i18n="settings.explainer_warn_title">Предостережение</span></div>
+                <div class="explainer-text" data-i18n="settings.hardlink_warn_desc">Жесткие ссылки не могут быть созданы между разными дисками или томами (ошибка EXDEV: cross-device link). В этом случае Aliasarr выполнит безопасное копирование.</div>
+              </div>
+            </div>
+
+            <!-- Визуализатор иерархии папок -->
+            <div class="folder-hierarchy-visualizer" style="grid-column: 1 / -1;">
+              <div class="f-hierarchy-node node-download">
+                <div class="f-node-icon"><i data-lucide="download-cloud"></i></div>
+                <div class="f-node-info">
+                  <div class="f-node-title" data-i18n="settings.hierarchy_downloads_title">Папка загрузок</div>
+                  <div class="f-node-path">/downloads/complete</div>
+                  <div class="f-node-desc" data-i18n="settings.hierarchy_downloads_desc">Сидирование в клиенте</div>
+                </div>
+              </div>
+              <div class="f-hierarchy-link">
+                <div class="f-link-badge"><i data-lucide="link" class="ico-xxs"></i> <span>Hardlink (0 B)</span></div>
+              </div>
+              <div class="f-hierarchy-node node-media">
+                <div class="f-node-icon"><i data-lucide="play-square"></i></div>
+                <div class="f-node-info">
+                  <div class="f-node-title" data-i18n="settings.hierarchy_media_title">Папка медиатеки</div>
+                  <div class="f-node-path">/data/series | /data/movies</div>
+                  <div class="f-node-desc" data-i18n="settings.hierarchy_media_desc">Воспроизведение Jellyfin / Plex</div>
+                </div>
+              </div>
+            </div>
+
             <div style="grid-column: 1 / -1; margin-top: 4px;">
               <button class="btn btn-primary" onclick="saveHardlinksSettings(this)" data-i18n="common.save">Сохранить</button>
             </div>
@@ -2186,7 +3369,7 @@
         </div>
 
         <!-- Автопоиск и скачивание -->
-        <div class="settings-section-card">
+        <div class="settings-section-card" id="card-autosearch">
           <div class="settings-card-header">
             <div class="settings-card-header-left">
               <div class="settings-card-icon-badge">
@@ -4374,7 +5557,17 @@
 <!-- Модалка деталей видео -->
 <div id="show-modal" class="modal-overlay">
   <div class="modal modal-wide">
-    <button class="modal-close" onclick="closeModal('show-modal')" aria-label="Закрыть" title="Закрыть"><i data-lucide="x"></i></button>
+    <div class="show-modal-header-actions">
+      <div class="show-modal-nav-wrap">
+        <button id="show-modal-prev-btn" class="modal-nav-btn" onclick="navigateShowModal(-1)" title="Предыдущий тайтл (←)">
+          <i data-lucide="chevron-left"></i>
+        </button>
+        <button id="show-modal-next-btn" class="modal-nav-btn" onclick="navigateShowModal(1)" title="Следующий тайтл (→)">
+          <i data-lucide="chevron-right"></i>
+        </button>
+      </div>
+      <button class="modal-close" onclick="closeModal('show-modal')" aria-label="Закрыть" title="Закрыть (Esc)"><i data-lucide="x"></i></button>
+    </div>
     <div id="show-modal-task-banner" class="show-modal-task-banner-container" style="display:none;"></div>
     <div id="show-modal-content"></div>
   </div>
@@ -4406,12 +5599,12 @@
 <!-- Модалка подтверждения удаления карточки тайтла / сезонов / серий -->
 <div id="delete-show-modal" class="modal-overlay">
   <div class="modal card" style="max-width: 580px; width: 95%;">
+    <button class="modal-close" onclick="closeModal('delete-show-modal')" aria-label="Закрыть" title="Закрыть (Esc)"><i data-lucide="x"></i></button>
     <div class="card-header-row" style="margin-bottom: 12px;">
       <h3 style="display:flex; align-items:center; gap:8px; margin:0; color:var(--danger);">
         <i data-lucide="trash-2" class="ico-sm"></i>
         <span id="delete-modal-title-text" data-i18n="show.delete_modal_title">Удаление</span>
       </h3>
-      <button class="btn-icon-only" onclick="closeModal('delete-show-modal')"><i data-lucide="x" class="ico-sm"></i></button>
     </div>
 
     <!-- Переключатель режима удаления -->
@@ -4615,7 +5808,7 @@
             <i data-lucide="check" class="wizard-step-check"></i>
           </span>
           <span class="wizard-step-meta">
-            <span class="wizard-step-title" data-i18n="wizard.step_search">1. Поиск</span>
+            <span class="wizard-step-title" data-i18n="wizard.step_search">Поиск</span>
             <span class="wizard-step-sub" data-i18n="wizard.step_search_sub">Выбор тайтла</span>
           </span>
         </button>
@@ -4625,7 +5818,7 @@
             <span class="wizard-step-num">2</span>
           </span>
           <span class="wizard-step-meta">
-            <span class="wizard-step-title" data-i18n="wizard.step_setup">2. Настройка</span>
+            <span class="wizard-step-title" data-i18n="wizard.step_setup">Настройка</span>
             <span class="wizard-step-sub" data-i18n="wizard.step_setup_sub">Параметры и профиль</span>
           </span>
         </button>
@@ -4858,7 +6051,7 @@
     <button class="modal-close" onclick="closeModal('card-style-modal')"><i data-lucide="x"></i></button>
     
     <!-- Секция 1: Стиль оформления карточек -->
-    <div class="settings-card-header" style="margin-bottom: 14px;">
+    <div class="settings-card-header" style="margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
       <div class="settings-card-header-left">
         <div class="settings-card-icon-badge">
           <i data-lucide="layout-template"></i>
@@ -4868,12 +6061,15 @@
           <p class="subtitle" data-i18n="card_style.modal_subtitle">Выберите визуальный режим отображения постеров и статусов в библиотеке</p>
         </div>
       </div>
+      <button type="button" class="btn btn-secondary btn-small" onclick="closeModal('card-style-modal'); switchTab('design-studio'); switchStudioSection('cards');" title="Открыть расширенную Студию дизайна">
+        <i data-lucide="palette" class="ico-xs"></i>
+        <span data-i18n="design_studio.open_studio">Студия дизайна</span>
+      </button>
     </div>
 
     <div class="card-styles-grid card-poster-styles-grid">
       <!-- Стиль 1: Neo-Glass -->
       <div class="card-style-option" id="card-style-opt-neoglass" onclick="setCardStyle('neoglass')">
-        <div class="card-style-badge-recommended" data-i18n="card_style.recommended">Флагман</div>
         <div class="card-style-preview card-style-preview-neoglass">
           <div class="mini-card-poster">
             <div class="mini-status-pill"><span class="mini-dot green"></span> 12 / 12</div>
@@ -4951,7 +6147,6 @@
     <div class="card-styles-grid search-styles-grid">
       <!-- 1. Neo-Glass Micro-Pill -->
       <div class="card-style-option" id="search-style-opt-micropill" onclick="setSearchProgressStyle('micropill')">
-        <div class="card-style-badge-recommended" data-i18n="card_style.recommended">Флагман</div>
         <div class="card-style-preview card-style-preview-search">
           <div class="preview-search-box">
             <div class="preview-micropill is-searching">
@@ -5044,7 +6239,6 @@
     <div class="card-styles-grid search-layout-styles-grid">
       <!-- 1. Central Spotlight Bar -->
       <div class="card-style-option" id="search-layout-opt-spotlight_bar" onclick="setSearchLayoutStyle('spotlight_bar')">
-        <div class="card-style-badge-recommended" data-i18n="card_style.recommended">Флагман</div>
         <div class="card-style-preview card-style-preview-layout">
           <div class="preview-layout-box">
             <div class="preview-spotlight-pill">
@@ -5089,7 +6283,7 @@
           <div class="preview-layout-box">
             <div class="preview-classic-search">
               <i data-lucide="search" class="ico-xxs text-muted"></i>
-              <span class="preview-text">Поиск по названию или алиасу</span>
+              <span class="preview-text">Поиск...</span>
               <span class="preview-kbd">⌘K</span>
             </div>
           </div>
@@ -5219,7 +6413,7 @@
 <div id="collections-card-style-modal" class="modal-overlay">
   <div class="modal modal-medium" style="max-width: 720px;">
     <button class="modal-close" onclick="closeModal('collections-card-style-modal')"><i data-lucide="x"></i></button>
-    <div class="settings-card-header" style="margin-bottom: 20px;">
+    <div class="settings-card-header" style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
       <div class="settings-card-header-left">
         <div class="settings-card-icon-badge">
           <i data-lucide="layout-template"></i>
@@ -5229,12 +6423,15 @@
           <p class="subtitle" data-i18n="collections_card_style.modal_subtitle">Выберите визуальный режим оформления франшиз и саг</p>
         </div>
       </div>
+      <button type="button" class="btn btn-secondary btn-small" onclick="closeModal('collections-card-style-modal'); switchTab('design-studio'); switchStudioSection('cards');" title="Открыть расширенную Студию дизайна">
+        <i data-lucide="palette" class="ico-xs"></i>
+        <span data-i18n="design_studio.open_studio">Студия дизайна</span>
+      </button>
     </div>
 
     <div class="card-styles-grid">
       <!-- Стиль 1: Neo-Glass -->
       <div class="card-style-option" id="coll-card-style-opt-neoglass" onclick="setCollectionsCardStyle('neoglass')">
-        <div class="card-style-badge-recommended" data-i18n="card_style.recommended">Флагман</div>
         <div class="card-style-preview card-style-preview-neoglass">
           <div class="mini-card-poster">
             <div class="mini-status-pill"><span class="mini-dot green"></span> 2 / 3</div>
@@ -5605,12 +6802,12 @@
 
 <div id="ssl-redirect-modal" class="modal-overlay">
   <div class="modal card" style="max-width: 520px;">
+    <button class="modal-close" onclick="closeModal('ssl-redirect-modal')" aria-label="Закрыть" title="Закрыть"><i data-lucide="x"></i></button>
     <div class="card-header-row" style="margin-bottom: 12px;">
       <h3 id="ssl-redirect-title" style="display:flex; align-items:center; gap:8px; margin:0;">
         <i data-lucide="shield-check" class="ico-sm" style="color:var(--teal);"></i>
         <span>Безопасный протокол HTTPS</span>
       </h3>
-      <button class="btn-icon-only" onclick="closeModal('ssl-redirect-modal')"><i data-lucide="x" class="ico-sm"></i></button>
     </div>
 
     <div style="margin: 14px 0;">
@@ -6106,7 +7303,7 @@
         <p class="subtitle" id="drawer-release-subtitle">Хронология и принятые решения движка</p>
       </div>
     </div>
-    <button class="btn-icon-only release-drawer-close" onclick="closeReleaseHistoryDrawer()" title="Закрыть панель (Esc)">
+    <button class="btn-icon-only release-drawer-close window-close-btn" onclick="closeReleaseHistoryDrawer()" title="Закрыть панель (Esc)">
       <i data-lucide="x" class="ico-sm"></i>
     </button>
   </div>
@@ -6118,11 +7315,56 @@
 
 <!-- Модальное окно деталей киноколлекции / франшизы -->
 <div id="collection-modal" class="modal-overlay">
-  <div class="modal modal-wide" style="max-width: 1100px; width: 96%; max-height: 92vh; display: flex; flex-direction: column;">
-    <button class="modal-close" onclick="closeModal('collection-modal')" aria-label="Закрыть" title="Закрыть"><i data-lucide="x"></i></button>
-    <div id="collection-modal-content" style="flex: 1; overflow-y: auto; padding: 0 4px;"></div>
+  <div class="modal modal-wide">
+    <div class="collection-modal-nav-wrap">
+      <button class="modal-nav-btn" id="collection-modal-prev-btn" onclick="navigateCollectionModal(-1)" aria-label="Предыдущая сага" title="Предыдущая сага (←)"><i data-lucide="chevron-left"></i></button>
+      <button class="modal-nav-btn" id="collection-modal-next-btn" onclick="navigateCollectionModal(1)" aria-label="Следующая сага" title="Следующая сага (→)"><i data-lucide="chevron-right"></i></button>
+      <button class="modal-close" onclick="closeModal('collection-modal')" aria-label="Закрыть" title="Закрыть (Esc)"><i data-lucide="x"></i></button>
+    </div>
+    <div id="collection-modal-content"></div>
   </div>
 </div>
+
+<!-- МОДАЛЬНОЕ ОКНО: СОХРАНИТЬ ТЕМУ (DESIGN STUDIO) -->
+<div id="save-custom-theme-modal" class="modal-overlay" style="display:none;" onclick="if(event.target===this)closeSaveCustomThemeModal()">
+  <div class="modal modal-medium glassmorphic-panel" style="max-width: 520px; width: 94%;">
+    <div class="modal-header">
+      <div class="modal-header-icon-wrap" style="background: linear-gradient(135deg, var(--teal), var(--violet)); color:#fff; width:36px; height:36px; border-radius:8px; display:flex; align-items:center; justify-content:center;">
+        <i data-lucide="palette" class="ico-sm"></i>
+      </div>
+      <div class="modal-title-wrap">
+        <h2 data-i18n="design_studio.modal_save_title">Сохранить тему оформления</h2>
+        <p class="subtitle" data-i18n="design_studio.modal_save_subtitle">Сохраните цветовую схему, материалы и верстку каркаса в ваш профиль</p>
+      </div>
+      <button class="modal-close" onclick="closeSaveCustomThemeModal()" aria-label="Закрыть"><i data-lucide="x"></i></button>
+    </div>
+    <div class="modal-body" style="padding-top:14px;">
+      <div class="form-grid-modern">
+        <div class="settings-field-group" style="grid-column: 1 / -1;">
+          <label class="settings-field-label">
+            <span data-i18n="design_studio.theme_name_label">Название темы</span>
+            <span class="settings-field-hint">*</span>
+          </label>
+          <input type="text" id="save-custom-theme-name" class="input" placeholder="например: Мой Кинозал 4K, Cyber-Anime, Минимализм" maxlength="60">
+        </div>
+        <div class="settings-field-group" style="grid-column: 1 / -1;">
+          <label class="settings-field-label">
+            <span data-i18n="design_studio.theme_desc_label">Описание (необязательно)</span>
+          </label>
+          <input type="text" id="save-custom-theme-desc" class="input" placeholder="Краткое примечание к пресету" maxlength="120">
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:8px; padding-top:16px;">
+      <button type="button" class="btn btn-secondary" onclick="closeSaveCustomThemeModal()" data-i18n="common.cancel">Отмена</button>
+      <button type="button" class="btn btn-primary" onclick="confirmSaveCustomTheme()">
+        <i data-lucide="check" class="ico-xs"></i> <span data-i18n="common.save">Сохранить</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="studio-theme-file-input" accept=".json" style="display:none;" onchange="handleStudioThemeFile(event)">
 
 <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 <div id="toast" class="toast" style="display:none;"></div>

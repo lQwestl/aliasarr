@@ -110,6 +110,22 @@ async def http_exception_handler(request: Request, exc: HTTPException):
             exc.detail,
             exc_info=True,
         )
+    if request.url.path in ("/api/v1/auth/oidc/login", "/api/v1/auth/oidc/callback") and any(
+        item.strip().lower() == "text/html" for item in request.headers.get("accept", "").split(",")
+    ):
+        message = {
+            401: "Не удалось подтвердить вход. Попробуйте ещё раз.",
+            403: "Для этой учётной записи вход через OIDC запрещён.",
+            502: "Сервис входа недоступен. Попробуйте позже.",
+        }.get(exc.status_code, "Не удалось войти. Обратитесь к администратору.")
+        return HTMLResponse(
+            '<!doctype html><html lang="ru"><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            '<title>Вход в Aliasarr</title><main style="max-width:30rem;margin:12vh auto;padding:1rem;font:1rem system-ui">'
+            f'<h1>Ошибка входа</h1><p>{message}</p><a href="/">Вернуться ко входу</a></main></html>',
+            status_code=exc.status_code, headers={"Cache-Control": "no-store"},
+        )
+    if exc.status_code >= 500:
         return JSONResponse(
             status_code=exc.status_code,
             content={
@@ -844,7 +860,7 @@ def wiki_page(request: Request):
             html = f.read()
 
         lang = getattr(settings, "language", "ru") or "ru"
-        theme = getattr(settings, "theme", "dark") or "dark"
+        theme = getattr(settings, "theme", "slate") or "slate"
         inject_script = (
             f'<script>'
             f'window.__ALIASARR_SETTINGS_LANG__ = {_script_json(lang)};'
@@ -879,7 +895,7 @@ def api_docs_page(request: Request):
             html = f.read()
 
         lang = getattr(settings, "language", "ru") or "ru"
-        theme = getattr(settings, "theme", "dark") or "dark"
+        theme = getattr(settings, "theme", "slate") or "slate"
         inject_script = (
             f'<script>'
             f'window.__ALIASARR_SETTINGS_LANG__ = {_script_json(lang)};'

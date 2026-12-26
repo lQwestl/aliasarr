@@ -1,0 +1,66 @@
+name: Build and Push Base Image
+
+on:
+  # Автоматическое обновление базового образа при изменении Dockerfile.base или
+  # requirements.txt выполняется последовательно внутри docker-publish.yml, чтобы
+  # исключить гонку между двумя параллельными workflow. Здесь оставлены ручной запуск
+  # и плановое ежемесячное обновление (для подтягивания патчей Debian/OpenSSL/ffmpeg).
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 1 * *"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  build-base:
+    name: Build Multi-Arch Base Image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Lowercase image name
+        run: |
+          echo "IMAGE_NAME=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
+
+      - name: Compute Base Image Tags
+        id: meta
+        run: |
+          BASE_HASH="$(python3 -c 'import hashlib; h=hashlib.sha256(); [h.update(p.encode()+open(p,"rb").read()) for p in ("Dockerfile.base","requirements.txt")]; print(h.hexdigest()[:16])')"
+          BASE_REPO="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-base"
+          echo "tags=${BASE_REPO}:3.11,${BASE_REPO}:latest,${BASE_REPO}:sha-${BASE_HASH}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Multi-Arch Base Image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.base
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: |
+            type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-base:buildcache
+            type=gha
+          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-base:buildcache,mode=max

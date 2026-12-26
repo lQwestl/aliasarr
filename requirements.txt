@@ -1,17 +1,17 @@
 fastapi==0.141.1
 uvicorn[standard]==0.53.0
 sqlalchemy==2.0.35
-apscheduler==3.10.4
-httpx==0.27.2
+apscheduler==3.11.3
+httpx==0.29.0
 Authlib==1.9.10
 itsdangerous==2.2.0
 joserfc>=1.7.7,<2
 rapidfuzz==3.9.7
-pydantic==2.13.5
+pydantic==2.14.4
 python-multipart==0.0.32
 qbittorrent-api==2024.9.67
-transmission-rpc==7.0.11
-cryptography>=41.0.0
+transmission-rpc==7.0.13
+cryptography>=51.0.1
 eval-type-backport>=0.2.0
 Pillow>=10.0.0
 

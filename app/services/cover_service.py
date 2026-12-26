@@ -61,8 +61,15 @@ COVER_DOWNLOAD_MAX_BYTES = 15 * 1024 * 1024
 COVER_DOWNLOAD_MAX_REDIRECTS = 3
 
 
+_FAKE_IP_NET = ipaddress.ip_network("198.18.0.0/15")
+
+
 def _is_public_address(address: str) -> bool:
     ip = ipaddress.ip_address(address)
+    # Диапазон 198.18.0.0/15 используется в режиме Fake-IP прозрачных прокси и
+    # роутеров (Clash, Sing-box, Xray, Keenetic, SmartDNS) для туннелирования внешних доменов.
+    if isinstance(ip, ipaddress.IPv4Address) and ip in _FAKE_IP_NET:
+        return True
     return ip.is_global and not ip.is_multicast
 
 
@@ -96,7 +103,11 @@ async def fetch_remote_image(url: str) -> Optional[bytes]:
     import httpx
 
     current = url
-    async with httpx.AsyncClient(timeout=20, follow_redirects=False, headers={"User-Agent": "Aliasarr/1.0.0"}) as client:
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 Aliasarr/2.0",
+        "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+    }
+    async with httpx.AsyncClient(timeout=20, follow_redirects=False, headers=headers) as client:
         for _ in range(COVER_DOWNLOAD_MAX_REDIRECTS + 1):
             await _require_public_host(current)
             async with client.stream("GET", current) as resp:
@@ -174,7 +185,8 @@ def attach_version_to_cover_url(url: Optional[str], timestamp_obj: Optional[Any]
     """
     Добавляет параметр ?v={timestamp} к локальному URL обложки или фона.
     Если параметр версии уже присутствует или URL внешний, возвращает исходный URL.
-    При отсутствии переданного timestamp_obj пытается взять время модификации mtime файла с диска.
+    Приоритетно берет время модификации mtime файла с диска (если файл существует),
+    иначе использует переданный timestamp_obj.
     """
     if not url or not isinstance(url, str):
         return url
@@ -182,31 +194,30 @@ def attach_version_to_cover_url(url: Optional[str], timestamp_obj: Optional[Any]
     if "?" in trimmed:
         return trimmed
 
-    # Проверяем, локальный ли это URL постера или бэкдропа
+    # Проверяем, локальный ли это URL постера или бэкдропа и существует ли файл на диске
     mtime = None
-    if timestamp_obj:
+    try:
+        if trimmed.startswith("/api/v1/shows/") and trimmed.endswith("/poster"):
+            sid = int(trimmed.split("/")[4])
+            p_path = get_show_poster_path(sid)
+            if os.path.isfile(p_path):
+                mtime = int(os.path.getmtime(p_path))
+        elif trimmed.startswith("/api/v1/collections/") and trimmed.endswith("/poster"):
+            cid = int(trimmed.split("/")[4])
+            p_path = get_collection_poster_path(cid)
+            if os.path.isfile(p_path):
+                mtime = int(os.path.getmtime(p_path))
+        elif trimmed.startswith("/api/v1/collections/") and trimmed.endswith("/backdrop"):
+            cid = int(trimmed.split("/")[4])
+            b_path = get_collection_backdrop_path(cid)
+            if os.path.isfile(b_path):
+                mtime = int(os.path.getmtime(b_path))
+    except Exception:
+        mtime = None
+
+    if mtime is None and timestamp_obj:
         try:
             mtime = int(timestamp_obj.timestamp())
-        except Exception:
-            mtime = None
-
-    if mtime is None:
-        try:
-            if trimmed.startswith("/api/v1/shows/") and trimmed.endswith("/poster"):
-                sid = int(trimmed.split("/")[4])
-                p_path = get_show_poster_path(sid)
-                if os.path.isfile(p_path):
-                    mtime = int(os.path.getmtime(p_path))
-            elif trimmed.startswith("/api/v1/collections/") and trimmed.endswith("/poster"):
-                cid = int(trimmed.split("/")[4])
-                p_path = get_collection_poster_path(cid)
-                if os.path.isfile(p_path):
-                    mtime = int(os.path.getmtime(p_path))
-            elif trimmed.startswith("/api/v1/collections/") and trimmed.endswith("/backdrop"):
-                cid = int(trimmed.split("/")[4])
-                b_path = get_collection_backdrop_path(cid)
-                if os.path.isfile(b_path):
-                    mtime = int(os.path.getmtime(b_path))
         except Exception:
             mtime = None
 

@@ -152,6 +152,44 @@ class TestOidcAuth(_AppCase):
                 self.assertEqual(root.status_code, 200)
                 self.assertNotIn(self.api_key, root.text)
 
+    def test_managed_profile_rejects_local_credentials(self):
+        self.add_user("member")
+
+        async def scenario(client):
+            self.assertEqual((await self.callback(client)).status_code, 303)
+            self.assertTrue((await client.get("/api/v1/auth/me")).json()["oidc_managed"])
+            for path, payload in [
+                ("2fa/setup", {}),
+                ("2fa/confirm", {"secret": "JBSWY3DPEHPK3PXP", "code": "123456"}),
+                ("change-password", {"current_password": "old", "new_password": "new-password"}),
+            ]:
+                response = await client.post("/api/v1/auth/" + path, json=payload, headers={"Origin": APP_URL})
+                self.assertEqual(response.status_code, 403)
+                self.assertIn("OIDC", response.json()["detail"])
+
+        self.run_browser(scenario)
+
+    def test_denied_callback_shows_browser_error(self):
+        async def scenario(client):
+            client.headers["Accept"] = "text/html"
+            response = await self.callback(client)
+            self.assertEqual(response.status_code, 403)
+            self.assertIn('href="/"', response.text)
+            self.assertEqual(response.headers["cache-control"], "no-store")
+
+        self.run_browser(scenario)
+
+    def test_browser_error_preserves_api_status(self):
+        for path in (LOGIN_PATH, CALLBACK_PATH):
+            with patch.dict(os.environ, {"ALIASARR_OIDC_CLIENT_ID": ""}):
+                api = self.request("GET", path)
+                page = self.request("GET", path, headers={"Accept": "text/html,application/xhtml+xml"})
+            self.assertGreaterEqual(api.status_code, 400)
+            self.assertEqual(page.status_code, api.status_code)
+            self.assertIn("application/json", api.headers["content-type"])
+            self.assertIn("text/html", page.headers["content-type"])
+            self.assertIn('href="/"', page.text)
+
     def test_removed_group_revokes_existing_sessions_on_next_oidc_login(self):
         self.add_user("member")
 

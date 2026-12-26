@@ -58,6 +58,30 @@ class DatabaseMigrationTests(unittest.TestCase):
 
         self.assertEqual(json.loads(raw), [])
 
+    def test_normalizes_lowercase_enum_values_on_startup(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            engine = create_engine(f"sqlite:///{temp_dir}/enums.sqlite")
+            with engine.begin() as conn:
+                conn.execute(text("CREATE TABLE episodes (id INTEGER PRIMARY KEY, status VARCHAR(20))"))
+                conn.execute(text("INSERT INTO episodes (id, status) VALUES (1, 'missing'), (2, 'downloading'), (3, 'WANTED'), (4, 'unknown')"))
+                conn.execute(text("CREATE TABLE indexers (id INTEGER PRIMARY KEY, type VARCHAR(30))"))
+                conn.execute(text("INSERT INTO indexers (id, type) VALUES (1, 'torznab'), (2, 'TORZNAB')"))
+
+            original_engine = database.engine
+            database.engine = engine
+            try:
+                database._normalize_enum_values()
+            finally:
+                database.engine = original_engine
+
+            with engine.connect() as conn:
+                ep_rows = conn.execute(text("SELECT id, status FROM episodes ORDER BY id")).all()
+                idx_rows = conn.execute(text("SELECT id, type FROM indexers ORDER BY id")).all()
+            engine.dispose()
+
+        self.assertEqual(ep_rows, [(1, "MISSING"), (2, "DOWNLOADING"), (3, "WANTED"), (4, "unknown")])
+        self.assertEqual(idx_rows, [(1, "TORZNAB"), (2, "TORZNAB")])
+
 
 if __name__ == "__main__":
     unittest.main()

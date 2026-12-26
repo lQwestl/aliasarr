@@ -323,7 +323,8 @@ def build_alias_candidates(show, db=None) -> list[AliasCandidate]:
         parts = getattr(split, "parts", []) or []
         for part in parts:
             p_type = getattr(part, "part_type", "season") or "season"
-            p_target = getattr(part, "target_number", 1) or 1
+            p_target_raw = getattr(part, "target_number", None)
+            p_target = p_target_raw if p_target_raw is not None else 1
             p_start = getattr(part, "episode_start", None)
             p_end = getattr(part, "episode_end", None)
             p_offset = getattr(part, "episode_offset", 0) or 0
@@ -340,7 +341,19 @@ def build_alias_candidates(show, db=None) -> list[AliasCandidate]:
             auto_variants = []
             for bt in base_titles:
                 clean_bt = _clean_alias_season_suffix(bt) or bt
-                if p_target > 1:
+                if p_type in ("ona", "ova") or p_target == 0:
+                    auto_variants.extend([
+                        f"{clean_bt} ONA",
+                        f"{clean_bt} [ONA]",
+                        f"{clean_bt} OVA",
+                        f"{clean_bt} [OVA]",
+                        f"{clean_bt} Special",
+                        f"{clean_bt} Specials",
+                        f"{clean_bt} Спешл",
+                        f"{clean_bt} Спешлы",
+                        f"{clean_bt} S00",
+                    ])
+                elif p_target > 1:
                     auto_variants.extend([
                         f"{clean_bt} Season {p_target}",
                         f"{clean_bt} (ТВ-{p_target})",
@@ -478,32 +491,45 @@ def _is_int(v: Any) -> bool:
 
 
 def _is_part_2_alias(a: Any) -> bool:
+    if _is_ona_alias(a):
+        return False
     offset = getattr(a, "episode_offset", None)
-    sn = getattr(a, "season_number", None)
-    target_num = getattr(a, "target_number", None)
     ep_start = getattr(a, "episode_start", None)
-    split_id = getattr(a, "split_id", None)
     if _is_int(offset) and offset > 0:
         return True
-    if _is_int(target_num) and target_num >= 2:
+    if _is_int(ep_start) and ep_start > 1:
         return True
-    if not split_id and _is_int(sn) and sn >= 2:
+    # Обычный алиас без привязки к сплиттеру (проверяем явный текст Part 2 / Часть 2)
+    txt = getattr(a, "text", "") or ""
+    return bool(re.search(r"\b(?:part|часть|cour|кур)\s*(?:2|two|ii)\b|\b2nd\s*(?:cour|part)\b", txt, re.IGNORECASE))
+
+
+def _is_ona_alias(a: Any) -> bool:
+    pt = getattr(a, "part_type", None)
+    if pt in ("ona", "ova"):
         return True
-    if _is_int(ep_start) and ep_start >= 12:
+    tn = getattr(a, "target_number", None)
+    if tn == 0:
         return True
     return False
 
 
 def _is_part_1_alias(a: Any) -> bool:
-    offset = getattr(a, "episode_offset", None)
-    target_num = getattr(a, "target_number", None)
-    ep_start = getattr(a, "episode_start", None)
+    if _is_ona_alias(a):
+        return False
+    if _is_part_2_alias(a):
+        return False
+    split_id = getattr(a, "split_id", None)
     ep_end = getattr(a, "episode_end", None)
-    offset_ok = not _is_int(offset) or offset == 0
-    target_ok = not _is_int(target_num) or target_num == 1
-    start_ok = not _is_int(ep_start) or ep_start == 1
-    end_ok = not _is_int(ep_end) or ep_end < 20
-    return offset_ok and target_ok and start_ok and end_ok
+    offset = getattr(a, "episode_offset", None)
+    ep_start = getattr(a, "episode_start", None)
+    if (split_id is not None or ep_end is not None) and (_is_int(offset) or _is_int(ep_start)):
+        offset_ok = not _is_int(offset) or offset == 0
+        start_ok = not _is_int(ep_start) or ep_start <= 1
+        return offset_ok and start_ok
+    # Обычный алиас без привязки к сплиттеру (проверяем явный текст Part 1 / Часть 1)
+    txt = getattr(a, "text", "") or ""
+    return bool(re.search(r"\b(?:part|часть|cour|кур)\s*(?:1|one|i)\b|\b1st\s*(?:cour|part)\b", txt, re.IGNORECASE))
 
 
 _COUNTRY_TAGS = {"us", "uk", "au", "nz", "ca"}
@@ -530,13 +556,41 @@ def best_alias_match(
     parsed = parse_episode(release_name)
     s_lbl = detect_season_label(release_name)
     rel_s = parsed.season if parsed.season is not None else (s_lbl.get("season") if s_lbl.get("type") == "numbered" else None)
-    is_part_2 = (rel_s is not None and rel_s >= 2) or bool(re.search(r"\b(?:тв|tv)[\s\-_]?2\b|\b2nd\s*season\b|\bpart\s*2\b|\bчасть\s*2\b", release_name, re.IGNORECASE))
+
+    has_explicit_p1 = bool(re.search(r"\b(?:part|часть|cour|кур)\s*(?:1|one|i)\b|\b1st\s*(?:cour|part)\b", release_name, re.IGNORECASE))
+    has_explicit_p2 = bool(re.search(r"\b(?:part|часть|cour|кур)\s*(?:2|two|ii)\b|\b2nd\s*(?:cour|part)\b", release_name, re.IGNORECASE))
 
     alias_list = list(aliases)
     m_country = _RELEASE_COUNTRY_RE.search(release_name or "")
     release_country = m_country.group(1).lower() if m_country else None
     has_scoped_part_2 = any(_is_part_2_alias(a) for a in alias_list)
     has_scoped_part_1 = any(_is_part_1_alias(a) for a in alias_list)
+    has_scoped_ona = any(_is_ona_alias(a) for a in alias_list)
+
+    if has_explicit_p1 and not has_explicit_p2:
+        is_part_1 = True
+        is_part_2 = False
+    elif has_explicit_p2 and not has_explicit_p1:
+        is_part_2 = True
+        is_part_1 = False
+    else:
+        is_tv_2 = bool(re.search(r"\b(?:тв|tv)[\s\-_]?2\b|\b2nd\s*season\b", release_name, re.IGNORECASE))
+        is_tv_1 = bool(re.search(r"\b(?:тв|tv)[\s\-_]?1\b|\b1st\s*season\b", release_name, re.IGNORECASE))
+        if is_tv_2 and not is_tv_1:
+            is_part_2 = True
+            is_part_1 = False
+        elif is_tv_1 and not is_tv_2:
+            is_part_1 = True
+            is_part_2 = False
+        elif rel_s == 2 and any(getattr(a, "season_number", None) == 1 and _is_part_2_alias(a) for a in alias_list):
+            is_part_2 = True
+            is_part_1 = False
+        elif rel_s == 1 and any(getattr(a, "season_number", None) == 1 and _is_part_1_alias(a) for a in alias_list):
+            is_part_1 = True
+            is_part_2 = False
+        else:
+            is_part_2 = False
+            is_part_1 = False
 
     best: Optional[AliasCandidate] = None
     best_score = 0.0
@@ -555,13 +609,21 @@ def best_alias_match(
         # Проверка совместимости области действия алиаса и сезона релиза
         is_alias_part_2 = _is_part_2_alias(alias)
         is_alias_part_1 = _is_part_1_alias(alias)
+        is_alias_ona = _is_ona_alias(alias)
+        is_ova_rel = bool(s_lbl.get("type") == "ova_ona" or (parsed and parsed.season == 0))
 
-        if is_part_2 and is_alias_part_1 and has_scoped_part_2:
-            # Релиз относится ко 2-й части/сезону, а алиас строго ограничен 1-й частью
-            continue
-        if not is_part_2 and is_alias_part_2 and has_scoped_part_1:
-            # Релиз относится к 1-й части/сезону, а алиас строго ограничен 2-й частью
-            continue
+        if not is_ova_rel:
+            if is_alias_ona and (is_part_1 or is_part_2 or (rel_s is not None and rel_s > 0)):
+                continue
+            if is_part_2 and is_alias_part_1 and has_scoped_part_2:
+                # Релиз относится ко 2-й части/сезону, а алиас строго ограничен 1-й частью
+                continue
+            if is_part_1 and is_alias_part_2 and has_scoped_part_1:
+                # Релиз относится к 1-й части/сезону, а алиас строго ограничен 2-й частью
+                continue
+        else:
+            if not is_alias_ona and has_scoped_ona and getattr(alias, "split_id", None):
+                continue
 
         alias_words = set(norm_alias.split())
         alias_clean = _clean_stopwords(norm_alias)
@@ -588,6 +650,12 @@ def best_alias_match(
                 score = 100.0
                 if is_part_2 and is_alias_part_2:
                     score += 5.0
+                if is_part_1 and is_alias_part_1:
+                    score += 5.0
+                if getattr(alias, "target_number", None) is not None and rel_s is not None and rel_s == alias.target_number:
+                    score += 5.0
+                if is_ova_rel and is_alias_ona:
+                    score += 5.0
                 if score > best_score:
                     best_score = score
                     best = alias
@@ -597,9 +665,17 @@ def best_alias_match(
             if base_alias and (seg == base_alias or (base_clean and seg_clean == base_clean)):
                 if is_alias_part_2 and not is_part_2:
                     pass
+                elif is_alias_ona and not is_ova_rel:
+                    pass
                 else:
                     score = 98.0
                     if is_part_2 and is_alias_part_2:
+                        score += 5.0
+                    if is_part_1 and is_alias_part_1:
+                        score += 5.0
+                    if getattr(alias, "target_number", None) is not None and rel_s is not None and rel_s == alias.target_number:
+                        score += 5.0
+                    if is_ova_rel and is_alias_ona:
                         score += 5.0
                     if score > best_score:
                         best_score = score
@@ -608,7 +684,7 @@ def best_alias_match(
 
             # 3. Нечёткое сравнение
             target_candidates = [norm_alias]
-            if base_alias and base_alias != norm_alias and not (is_alias_part_2 and not is_part_2):
+            if base_alias and base_alias != norm_alias and not (is_alias_part_2 and not is_part_2) and not (is_alias_ona and not is_ova_rel):
                 target_candidates.append(base_alias)
 
             for target_name in target_candidates:
@@ -635,6 +711,12 @@ def best_alias_match(
                     score = base_score_val
 
                 if is_part_2 and is_alias_part_2:
+                    score += 5.0
+                if is_part_1 and is_alias_part_1:
+                    score += 5.0
+                if getattr(alias, "target_number", None) is not None and rel_s is not None and rel_s == alias.target_number:
+                    score += 5.0
+                if is_ova_rel and is_alias_ona:
                     score += 5.0
 
                 if score > best_score:
@@ -730,10 +812,21 @@ def match_release(
                 s_lbl = detect_season_label(release_name)
                 s_num = parsed.season or (s_lbl.get("season") if s_lbl.get("type") == "numbered" else None)
                 s_list = parsed.seasons or (s_lbl.get("seasons") if s_lbl.get("type") == "range" else [])
-                is_subsequent_season = bool((s_num and s_num >= 2) or any(s >= 2 for s in s_list))
+                alias_s_num = getattr(alias, "season_number", None)
+                is_subsequent_season = bool(
+                    (s_num and s_num >= 2)
+                    or any(s >= 2 for s in s_list)
+                    or (alias_s_num and alias_s_num >= 2)
+                    or s_lbl.get("type") == "ova_ona"
+                    or parsed.season == 0
+                    or parsed.matched_pattern in (
+                        "season_pack:ova_ona", "ova_ona_range", "ova_ona_episode",
+                        "fractional_special", "ova_fractional_special",
+                    )
+                )
 
                 if is_subsequent_season:
-                    # Для сезонов 2+ (S2, S3, S4) релиз закономерно выходит в более поздние годы (например, 2024 при старте в 2016).
+                    # Для сезонов 2+ (S2, S3, S4), спешлов и OVA/ONA релиз закономерно выходит в более поздние годы (например, 2024 при старте тайтла в 2021).
                     has_matching_year = any(y >= (show_year - 2) for y in rel_years)
                 else:
                     # Для 1-го сезона / сериала без указания сезона — год должен соответствовать году выхода сериала (±1 год).

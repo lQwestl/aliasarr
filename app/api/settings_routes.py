@@ -49,10 +49,12 @@ class SettingsOut(BaseModel):
     username: str
 
     language: str   # ru | en
-    theme: str      # dark | light
+    theme: str      # slate | oled | indigo | pine | paper | dark | light
     scrollbar_mode: str = "autohide"  # autohide | styled | hidden | native
-    design_system: Optional[str] = None  # classic | vanguard | servarr
+    design_system: Optional[str] = None  # modern | servarr | studio | classic
     glass_mode: Optional[str] = None  # off | on
+    custom_themes: Optional[list] = None
+    theme_studio_config: Optional[dict] = None
 
     min_seeds: int
     prefer_most_seeded: bool
@@ -126,6 +128,8 @@ class SettingsUpdate(BaseModel):
     scrollbar_mode: Optional[str] = None
     design_system: Optional[str] = None
     glass_mode: Optional[str] = None
+    custom_themes: Optional[list] = None
+    theme_studio_config: Optional[dict] = None
 
     min_seeds: Optional[int] = None
     prefer_most_seeded: Optional[bool] = None
@@ -199,6 +203,8 @@ def _to_settings_out(settings, is_owner: bool = False) -> SettingsOut:
         scrollbar_mode=getattr(settings, "scrollbar_mode", "autohide") or "autohide",
         design_system=getattr(settings, "design_system", None),
         glass_mode=getattr(settings, "glass_mode", None),
+        custom_themes=getattr(settings, "custom_themes", []) or [],
+        theme_studio_config=getattr(settings, "theme_studio_config", {}) or {},
         min_seeds=settings.min_seeds,
         prefer_most_seeded=settings.prefer_most_seeded,
         monitor_interval_minutes=settings.monitor_interval_minutes,
@@ -332,21 +338,27 @@ def update_settings(
             raise HTTPException(400, "language должен быть 'ru' или 'en'")
         settings.language = payload.language
     if payload.theme is not None:
-        if payload.theme not in ("dark", "light", "dracula", "obsidian"):
-            raise HTTPException(400, "theme должна быть 'dark', 'obsidian', 'dracula' или 'light'")
+        valid_themes = ("slate", "oled", "indigo", "pine", "paper", "dark", "light", "dracula", "obsidian")
+        if payload.theme not in valid_themes:
+            raise HTTPException(400, "theme должна быть одной из: 'slate', 'oled', 'indigo', 'pine', 'paper', 'dark', 'obsidian', 'dracula' или 'light'")
         settings.theme = payload.theme
     if payload.scrollbar_mode is not None:
         if payload.scrollbar_mode not in ("autohide", "styled", "hidden", "native"):
             raise HTTPException(400, "scrollbar_mode должен быть 'autohide', 'styled', 'hidden' или 'native'")
         settings.scrollbar_mode = payload.scrollbar_mode
     if payload.design_system is not None:
-        if payload.design_system not in ("classic", "vanguard", "servarr"):
-            raise HTTPException(400, "design_system должен быть 'classic', 'vanguard' или 'servarr'")
+        valid_designs = ("modern", "servarr", "studio", "classic", "vanguard")
+        if payload.design_system not in valid_designs:
+            raise HTTPException(400, "design_system должен быть одним из: 'modern', 'servarr', 'studio', 'classic' или 'vanguard'")
         settings.design_system = payload.design_system
     if payload.glass_mode is not None:
         if payload.glass_mode not in ("off", "on"):
             raise HTTPException(400, "glass_mode должен быть 'off' или 'on'")
         settings.glass_mode = payload.glass_mode
+    if payload.custom_themes is not None:
+        settings.custom_themes = payload.custom_themes
+    if payload.theme_studio_config is not None:
+        settings.theme_studio_config = payload.theme_studio_config
 
     if payload.min_seeds is not None:
         if payload.min_seeds < 0:

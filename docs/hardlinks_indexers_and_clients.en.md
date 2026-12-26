@@ -317,3 +317,6 @@ If a torrent package bundles regular episodes and special features:
 4. **Import Modes:**
    - **«Move»**: Transfers files into the media library and removes source files once all items are imported.
    - **«Copy / Hardlink»**: Generates library links while preserving source files for continuous client seeding.
+
+### How are very long titles handled (255-byte filename limit)?
+Most Linux filesystems (`ext4`, `XFS`, `ZFS`, `Btrfs`) enforce a **`NAME_MAX = 255` UTF-8 bytes** limit per filename or directory entry (Cyrillic and CJK characters consume 2–3 bytes each). Aliasarr validates title folder paths during preflight, warns about the limit in the Add Title Wizard (assigning a safe disk folder name while keeping the full title in the UI), and automatically truncates generated filenames and hidden temporary/backup filenames safely within 255 UTF-8 bytes.

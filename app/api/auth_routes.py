@@ -279,6 +279,7 @@ def _format_user_out(user: User, include_key: bool = False) -> dict[str, Any]:
         "is_admin": user.is_admin,
         "is_owner": user.is_owner,
         "owner_operations_allowed": owner_operations_allowed(user),
+        "oidc_managed": oidc_manages(user),
         "role": detect_user_role(user),
         "avatar": user.avatar,
         "permissions": perms,
@@ -523,7 +524,12 @@ def login_2fa(payload: Login2FARequest, response: Response, request: Request, db
     }
 
 
-@router.post("/2fa/setup")
+def require_local_credentials(user: User = Depends(get_current_user)):
+    if oidc_manages(user):
+        raise HTTPException(403, "Паролем и двухфакторной аутентификацией управляет провайдер OIDC")
+
+
+@router.post("/2fa/setup", dependencies=[Depends(require_local_credentials)])
 def setup_2fa(request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from app.services.totp_service import generate_totp_secret, get_totp_auth_url, generate_qr_code_svg
     db_user = db.get(User, user.id) or user
@@ -538,7 +544,7 @@ def setup_2fa(request: Request, user: User = Depends(get_current_user), db: Sess
     }
 
 
-@router.post("/2fa/confirm")
+@router.post("/2fa/confirm", dependencies=[Depends(require_local_credentials)])
 def confirm_2fa(payload: Setup2FAConfirmRequest, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from app.services.totp_service import verify_totp_code
     db_user = db.get(User, user.id) or user
@@ -660,7 +666,7 @@ def update_me(payload: ProfileUpdateRequest, request: Request, user: User = Depe
     return _format_user_out(db_user)
 
 
-@router.post("/change-password")
+@router.post("/change-password", dependencies=[Depends(require_local_credentials)])
 def change_password(payload: ChangePasswordRequest, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     db_user = db.get(User, user.id) or user
     if not verify_password(payload.current_password, db_user.password_hash):
