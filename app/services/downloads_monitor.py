@@ -793,6 +793,7 @@ async def check_downloads(db: Session) -> list[dict]:
                     # Определение смещения и привязанного сезона сматченного алиаса
                     alias_offset = 0
                     scoped_season = None
+                    target_number = None
                     if show_obj:
                         from app.services.matcher import build_alias_candidates, match_release
                         show_aliases = build_alias_candidates(show_obj, db=db)
@@ -805,6 +806,7 @@ async def check_downloads(db: Session) -> list[dict]:
                         if m_res and m_res.matched and m_res.alias_candidate:
                             alias_offset = m_res.alias_candidate.episode_offset or 0
                             scoped_season = m_res.alias_candidate.season_number
+                            target_number = getattr(m_res.alias_candidate, "target_number", None)
 
                     matched_eps = []
                     wanted_indices = []
@@ -822,6 +824,7 @@ async def check_downloads(db: Session) -> list[dict]:
                             show_words=show_words,
                             alias_offset=alias_offset,
                             scoped_season=scoped_season,
+                            target_number=target_number,
                         )
                         if prio > 0:
                             wanted_indices.append(f.index)
@@ -920,6 +923,45 @@ async def check_downloads(db: Session) -> list[dict]:
                         if not has_any_video and any(kw in state_str for kw in ("meta", "check", "alloc", "downloading", "queued", "paused")):
                             logger.debug("DownloadsMonitor: Раздача %s ещё загружает метаданные/файлы, откладываем сверку", torrent_hash)
                             _RECONCILED_TORRENTS.discard(torrent_hash)
+                            continue
+
+                        # Проверяем, не была ли эта раздача добавлена вручную пользователем
+                        is_manual_grab = False
+                        if torrent_hash:
+                            try:
+                                from app.models.db import ReleaseLog
+                                m_log = (
+                                    db.query(ReleaseLog)
+                                    .filter(
+                                        ReleaseLog.stage == "grab",
+                                        ReleaseLog.message.like("%Ручной захват%"),
+                                        ReleaseLog.details.like(f"%{torrent_hash}%"),
+                                    )
+                                    .first()
+                                )
+                                if m_log is not None:
+                                    is_manual_grab = True
+                            except Exception:
+                                pass
+
+                        if is_manual_grab:
+                            logger.warning(
+                                "DownloadsMonitor: Раздача %s добавлена вручную, но файлы пока не сопоставлены с сериями для «%s». Раздача сохранена в клиенте.",
+                                torrent_hash, getattr(show_obj, "title", torrent_hash),
+                            )
+                            if show_obj:
+                                log_release_event(
+                                    stage="download",
+                                    level="warning",
+                                    show_title=show_obj.title,
+                                    show_id=show_obj.id,
+                                    release_title=getattr(t, "name", torrent_hash),
+                                    indexer="DownloadsMonitor",
+                                    message=f"Раздача «{getattr(t, 'name', torrent_hash)}» добавлена вручную, но файлы не сопоставлены с сериями для «{show_obj.title}». Раздача сохранена в клиенте.",
+                                    details={"torrent_hash": torrent_hash, "reason": "Ручной захват: файлы не сопоставлены со структурой сериала"},
+                                    db=db,
+                                )
+                            _RECONCILED_TORRENTS.add(torrent_hash)
                             continue
 
                         # В раздаче действительно нет ни одной нужной серии/видеофайла для тайтла

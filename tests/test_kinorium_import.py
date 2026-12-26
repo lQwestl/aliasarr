@@ -55,7 +55,13 @@ class KinoriumImportTest(unittest.IsolatedAsyncioTestCase):
         return MetadataShowDetails(id_, id_, tmdb_id=7)
 
     def adapter(self, pages):
-        transport = httpx.MockTransport(lambda request: pages.pop(0))
+        def respond(request):
+            self.assertIn("Mozilla/", request.headers["User-Agent"])
+            self.assertIn("ru-RU", request.headers["Accept-Language"])
+            self.assertIn("text/html", request.headers["Accept"])
+            return pages.pop(0)
+
+        transport = httpx.MockTransport(respond)
         return KinoriumAdapter(
             {"movie": [("tmdb", self.metadata)], "series": [("tmdb", self.metadata)]},
             self.metadata, transport=transport,
@@ -91,6 +97,58 @@ class KinoriumImportTest(unittest.IsolatedAsyncioTestCase):
         response = httpx.Response(200, text=page(1, card(10, "Прибытие", "Arrival", 2016)))
         items, _ = await self.adapter([response, httpx.Response(200, text="<html></html>")]).fetch(self.definition)
         self.assertTrue(items[0].skip_reason)
+
+    async def test_ambiguous_source_falls_back_to_confirmed_match(self):
+        first = AsyncMock()
+        first.search.return_value = [
+            MetadataResult(key, "Arrival", 2016, content_type="movie") for key in ("a", "b")
+        ]
+        adapter = self.adapter([
+            httpx.Response(200, text=page(1, card(10, "Прибытие", "Arrival", 2016))),
+            httpx.Response(200, text="<html></html>"),
+        ])
+        adapter.sources["movie"].insert(0, ("radarr", first))
+        items, _ = await adapter.fetch(self.definition)
+        self.assertEqual(items[0].metadata_source, "tmdb")
+        self.assertIsNone(items[0].skip_reason)
+
+    async def test_bounded_parallel_resolution_preserves_order(self):
+        active = peak = 0
+
+        async def resolve(http, entry, definition):
+            nonlocal active, peak
+            active += 1
+            peak = max(active, peak)
+            await asyncio.sleep(0.01 if entry.id == "1" else 0)
+            active -= 1
+            return entry.id
+
+        body = page(10, *(card(i, "Прибытие", "Arrival", 2016) for i in range(1, 11)))
+        adapter = self.adapter([httpx.Response(200, text=body)])
+        with patch.object(adapter, "_resolve", side_effect=resolve):
+            items, _ = await adapter.fetch(self.definition)
+        self.assertEqual(peak, 4)
+        self.assertEqual(items, [str(i) for i in range(1, 11)])
+
+    async def test_resolution_error_cancels_pending_requests(self):
+        started = asyncio.Event()
+        stopped = asyncio.Event()
+
+        async def resolve(http, entry, definition):
+            if entry.id == "1":
+                await started.wait()
+                raise KinoriumError("rate limit")
+            started.set()
+            try:
+                await asyncio.Future()
+            finally:
+                stopped.set()
+
+        body = page(2, *(card(i, "Прибытие", "Arrival", 2016) for i in (1, 2)))
+        adapter = self.adapter([httpx.Response(200, text=body)])
+        with patch.object(adapter, "_resolve", side_effect=resolve), self.assertRaisesRegex(KinoriumError, "rate limit"):
+            await asyncio.wait_for(adapter.fetch(self.definition), timeout=2)
+        self.assertTrue(stopped.is_set())
 
     async def test_missing_page_does_not_resolve_or_import_anything(self):
         first = page(51, *(card(i, "Прибытие", "Arrival", 2016) for i in range(1, 51)))
@@ -160,6 +218,8 @@ class KinoriumImportTest(unittest.IsolatedAsyncioTestCase):
         credits = '<script type="application/ld+json">{"director":[{"additionalName":"Denis Villeneuve"}]}</script>'
         response = httpx.Response(200, text=page(1, card(10, "Прибытие", "Arrival", 2016)))
         items, _ = await self.adapter([response, httpx.Response(200, text=credits)]).fetch(self.definition)
+        calls = self.metadata.get_credit_names.await_args_list
+        self.assertIs(calls[0].args[0], calls[1].args[0])
         self.assertEqual(items[0].tmdb_id, 8)
         self.assertIsNone(items[0].skip_reason)
 

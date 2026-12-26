@@ -73,6 +73,11 @@ $$\text{Offset} = \text{Starting Episode in Card} - \text{Starting Episode in Re
 ### 3. Editing existing aliases
 Click the edit pencil icon on any alias chip. In the modal, you can easily adjust text, language, priority, bound season, episode range, or offset.
 
+### 4. Visual Season Splitter (Split-Cour & ONA / OVA / Special)
+For complex seasons, use the **Season Splitter** button right inside the title card instead of creating scoped aliases manually. It lets you describe multiple parts for the same season in one form and automatically calculates `Episode From`, `Episode To`, and `+Offset`:
+- **`TV / Season`**, **`Part`**, **`Cour`** — classic split-cours (Part 1, TV-2, 2nd Cour) with per-part tracker numbers and search aliases.
+- **`ONA / OVA / Special`** — dedicated web/OVA arcs and `Season 0` specials matched separately from the main broadcast run.
+
 ---
 
 ## Under the Hood: How Aliasarr Processes Scoped Aliases

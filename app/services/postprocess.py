@@ -451,25 +451,182 @@ def natural_sort_key(s: str) -> list[int | str]:
     return [int(text) if text.isdigit() else text.lower() for text in re.split(r"(\d+)", s or "")]
 
 
-def sanitize_filename(name: str) -> str:
-    return _INVALID_FS_CHARS.sub("", name or "").strip()
+def truncate_fs_name(name: str, max_bytes: int = 220) -> str:
+    """Безопасно обрезает строку так, чтобы её длина в UTF-8 не превышала max_bytes (лимит Linux NAME_MAX = 255 байт).
+
+    Обрезает по границе слова и зачищает висячие знаки препинания.
+    """
+    text = (name or "").strip()
+    encoded = text.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return text
+
+    truncated = encoded[:max_bytes].decode("utf-8", errors="ignore").rstrip()
+
+    if " " in truncated and len(truncated) > 20:
+        last_space = truncated.rfind(" ")
+        if last_space > 20:
+            truncated = truncated[:last_space].rstrip()
+
+    clean = truncated.rstrip(" .-_,;:«»'\"()[]{}")
+    return clean or truncated[:max_bytes].decode("utf-8", errors="ignore").strip()
+
+
+def sanitize_filename(name: str, max_bytes: int = 240) -> str:
+    """Удаляет недопустимые файловые символы и гарантирует, что компонент пути не превысит max_bytes в UTF-8."""
+    cleaned = _INVALID_FS_CHARS.sub("", name or "").strip()
+    return truncate_fs_name(cleaned, max_bytes=max_bytes)
+
+
+def pick_safe_title_candidate(
+    primary_title: str,
+    *,
+    titles_by_lang: Optional[dict[str, str]] = None,
+    aliases: Optional[list[str]] = None,
+    original_title: Optional[str] = None,
+    max_bytes: int = 220,
+) -> str:
+    """Подбирает наиболее подходящее официальное название тайтла, укладывающееся в лимит файловой системы (<= max_bytes).
+
+    Приоритет:
+    1. primary_title (если укладывается в max_bytes).
+    2. Короткое русское название из titles_by_lang / aliases (<= max_bytes).
+    3. Официальное английское название из titles_by_lang / aliases (<= max_bytes).
+    4. Официальное оригинальное / Romaji название (<= max_bytes).
+    5. Любой доступный алиас (<= max_bytes).
+    6. Аккуратное усечение primary_title до max_bytes.
+    """
+    clean_primary = (primary_title or "").strip()
+    if clean_primary and len(clean_primary.encode("utf-8")) <= max_bytes:
+        return clean_primary
+
+    tbl = titles_by_lang or {}
+
+    # 1. Проверяем короткие русские варианты
+    ru_candidates: list[str] = []
+    if tbl.get("ru"):
+        ru_candidates.append(str(tbl["ru"]).strip())
+    for a in aliases or []:
+        if isinstance(a, str) and any("\u0400" <= c <= "\u04ff" for c in a):
+            ru_candidates.append(a.strip())
+    for rc in ru_candidates:
+        if rc and len(rc.encode("utf-8")) <= max_bytes:
+            return rc
+
+    # 2. Проверяем официальные английские варианты
+    en_candidates: list[str] = []
+    if tbl.get("en"):
+        en_candidates.append(str(tbl["en"]).strip())
+    for a in aliases or []:
+        if isinstance(a, str) and not any("\u0400" <= c <= "\u04ff" for c in a) and all(ord(c) < 128 for c in a):
+            en_candidates.append(a.strip())
+    for ec in en_candidates:
+        if ec and len(ec.encode("utf-8")) <= max_bytes:
+            return ec
+
+    # 3. Проверяем оригинальное / Romaji
+    if original_title:
+        ot = str(original_title).strip()
+        if ot and len(ot.encode("utf-8")) <= max_bytes:
+            return ot
+    if tbl.get("original"):
+        og = str(tbl["original"]).strip()
+        if og and len(og.encode("utf-8")) <= max_bytes:
+            return og
+
+    # 4. Проверяем любые остальные алиасы
+    for a in aliases or []:
+        text = str(a).strip() if a else ""
+        if text and len(text.encode("utf-8")) <= max_bytes:
+            return text
+
+    # 5. Fallback: усекаем primary_title
+    return truncate_fs_name(clean_primary, max_bytes=max_bytes)
 
 
 def get_show_default_path(show: Show, settings) -> str:
-    if show.path and show.path.strip():
-        return show.path.strip()
-    if show.content_type == "movie":
+    current_path = getattr(show, "path", None)
+    if current_path and str(current_path).strip():
+        p = str(current_path).strip()
+        folder_component = os.path.basename(p.rstrip("/\\"))
+        if len(folder_component.encode("utf-8")) <= 240:
+            return p
+
+    alias_texts = [a.text for a in getattr(show, "aliases", []) or [] if getattr(a, "text", None)]
+    safe_title = pick_safe_title_candidate(
+        getattr(show, "title", "") or "Show",
+        aliases=alias_texts,
+        max_bytes=200,
+    )
+
+    clean_title_no_yr = _title_without_year(safe_title)
+    yr = getattr(show, "year", None)
+    if getattr(show, "content_type", "series") == "movie":
         root = settings.root_folder_movies or settings.root_folder or ""
-        folder = f"{sanitize_filename(_title_without_year(show.title))} ({show.year})" if show.year else sanitize_filename(show.title)
-    elif show.content_type == "anime":
+        folder = f"{sanitize_filename(clean_title_no_yr, 200)} ({yr})" if yr else sanitize_filename(safe_title, 220)
+    elif getattr(show, "content_type", "series") == "anime":
         root = settings.root_folder_anime or settings.root_folder or ""
-        folder = sanitize_filename(show.title)
+        folder = f"{sanitize_filename(clean_title_no_yr, 200)} ({yr})" if yr else sanitize_filename(safe_title, 220)
     else:
         root = settings.root_folder_series or settings.root_folder or ""
-        folder = sanitize_filename(show.title)
+        folder = f"{sanitize_filename(clean_title_no_yr, 200)} ({yr})" if yr else sanitize_filename(safe_title, 220)
     if not root:
         return ""
     return os.path.join(root, folder)
+
+
+def ensure_safe_show_path(db: Optional[Session], show: Show, root_folder: str) -> str:
+    """Проверяет путь тайтла show.path на превышение системного лимита файловой системы (NAME_MAX = 255 байт).
+
+    Если компонент папки превышает 240 байт UTF-8 (например, у сверхдлинных названий аниме),
+    подбирает официальное короткое название из алиасов, обновляет show.path в БД и возвращает безопасный путь.
+    """
+    raw_path = getattr(show, "path", None) or ""
+    if not raw_path or not str(raw_path).strip():
+        safe_title = pick_safe_title_candidate(
+            getattr(show, "title", "") or "Show",
+            aliases=[a.text for a in getattr(show, "aliases", []) or [] if getattr(a, "text", None)],
+            max_bytes=200,
+        )
+        safe_title_no_yr = _title_without_year(safe_title)
+        yr = getattr(show, "year", None)
+        folder = f"{safe_title_no_yr} ({yr})" if yr else safe_title
+        return os.path.join(root_folder, sanitize_filename(folder, 220))
+
+    folder_name = os.path.basename(str(raw_path).strip().rstrip("/\\"))
+    if len(folder_name.encode("utf-8")) <= 240:
+        return str(raw_path).strip()
+
+    parent_dir = os.path.dirname(str(raw_path).strip().rstrip("/\\")) or root_folder
+    alias_texts = [a.text for a in getattr(show, "aliases", []) or [] if getattr(a, "text", None)]
+    safe_title = pick_safe_title_candidate(
+        getattr(show, "title", "") or "Show",
+        aliases=alias_texts,
+        max_bytes=200,
+    )
+    safe_title_no_yr = _title_without_year(safe_title)
+    yr = getattr(show, "year", None)
+    new_folder = f"{safe_title_no_yr} ({yr})" if yr else safe_title
+    new_path = os.path.join(parent_dir, sanitize_filename(new_folder, 220))
+
+    if db and hasattr(show, "path") and show.path != new_path:
+        old_path = show.path
+        show.path = new_path
+        try:
+            db.add(show)
+            db.commit()
+            logger.info(
+                "Путь тайтла «%s» (id=%s) автоматически скорректирован из-за лимита файловой системы Linux (NAME_MAX): %s -> %s",
+                getattr(show, "title", ""), getattr(show, "id", ""), old_path, new_path,
+            )
+        except Exception as e:
+            logger.warning("Не удалось сохранить скорректированный show.path в БД: %s", e)
+            try:
+                db.rollback()
+            except Exception:
+                pass
+
+    return new_path
 
 
 def _clean_title(title: str) -> str:
@@ -722,6 +879,187 @@ def render_movie_template(
     # Очищаем пустые скобки, если опциональный токен (например, [ {Movie Edition} ]) был пуст
     res = re.sub(r"\[\s*\]|\(\s*\)|\{\s*\}", "", res)
     return re.sub(r"\s+", " ", res).strip()
+
+
+def safe_render_episode_stem(
+    template: str,
+    *,
+    show_title: str,
+    season: int,
+    episode: int,
+    episode_title: str = "",
+    absolute: Optional[int] = None,
+    quality: str = "",
+    year: Optional[int] = None,
+    ext: str = "",
+    aliases: Optional[list[str]] = None,
+    max_total_bytes: int = 240,
+) -> str:
+    """
+    Рендерит шаблон серии с гарантией непревышения файлового лимита (max_total_bytes с учетом расширения).
+    В случае превышения лимита:
+    1. Если у серии длинное название (episode_title), сначала сокращает именно его (по границам слов),
+       сохраняя название тайтла, номер сезона/серии и тег качества (например, WEBDL-1080p).
+    2. Если по-прежнему не влезает, подбирает короткий алиас для show_title.
+    3. Если и с коротким алиасом превышает лимит, усекает итоговый stem как крайнюю меру.
+    """
+    ext_b = len(ext.encode("utf-8")) if ext else 0
+    max_stem_b = max(40, max_total_bytes - ext_b)
+
+    target_stem = render_episode_template(
+        template,
+        show_title=show_title,
+        season=season,
+        episode=episode,
+        episode_title=episode_title,
+        absolute=absolute,
+        quality=quality,
+        year=year,
+    )
+    if len(target_stem.encode("utf-8")) <= max_stem_b:
+        return target_stem
+
+    # 1. Попытка усечь длинное название серии (если оно есть)
+    if episode_title and len(episode_title.encode("utf-8")) > 25:
+        stem_no_ep = render_episode_template(
+            template,
+            show_title=show_title,
+            season=season,
+            episode=episode,
+            episode_title="",
+            absolute=absolute,
+            quality=quality,
+            year=year,
+        )
+        base_len = len(stem_no_ep.encode("utf-8"))
+        avail_for_ep = max_stem_b - base_len
+        if avail_for_ep >= 20:
+            short_ep_title = truncate_fs_name(episode_title, max_bytes=avail_for_ep)
+            candidate = render_episode_template(
+                template,
+                show_title=show_title,
+                season=season,
+                episode=episode,
+                episode_title=short_ep_title,
+                absolute=absolute,
+                quality=quality,
+                year=year,
+            )
+            if len(candidate.encode("utf-8")) <= max_stem_b:
+                return candidate
+
+    # 2. Если всё ещё не влезает — подбираем короткий алиас для show_title
+    safe_short_title = pick_safe_title_candidate(
+        show_title,
+        aliases=aliases,
+        max_bytes=100,
+    )
+    candidate = render_episode_template(
+        template,
+        show_title=safe_short_title,
+        season=season,
+        episode=episode,
+        episode_title=episode_title,
+        absolute=absolute,
+        quality=quality,
+        year=year,
+    )
+    if len(candidate.encode("utf-8")) <= max_stem_b:
+        return candidate
+
+    # С коротким show_title и усеченным episode_title
+    if episode_title and len(episode_title.encode("utf-8")) > 20:
+        stem_no_ep = render_episode_template(
+            template,
+            show_title=safe_short_title,
+            season=season,
+            episode=episode,
+            episode_title="",
+            absolute=absolute,
+            quality=quality,
+            year=year,
+        )
+        base_len = len(stem_no_ep.encode("utf-8"))
+        avail_for_ep = max_stem_b - base_len
+        if avail_for_ep >= 15:
+            short_ep_title = truncate_fs_name(episode_title, max_bytes=avail_for_ep)
+            candidate = render_episode_template(
+                template,
+                show_title=safe_short_title,
+                season=season,
+                episode=episode,
+                episode_title=short_ep_title,
+                absolute=absolute,
+                quality=quality,
+                year=year,
+            )
+            if len(candidate.encode("utf-8")) <= max_stem_b:
+                return candidate
+
+    # 3. Крайняя мера: обрезка всего stem с конца
+    return truncate_fs_name(candidate, max_bytes=max_stem_b)
+
+
+def safe_render_movie_stem(
+    template: str,
+    *,
+    show_title: str = "",
+    movie_title: str = "",
+    year: Optional[int] = None,
+    movie_year: Optional[int] = None,
+    quality: str = "",
+    quality_title: str = "",
+    edition: Optional[str] = None,
+    release_group: str = "",
+    imdb_id: str = "",
+    tmdb_id: str = "",
+    ext: str = "",
+    aliases: Optional[list[str]] = None,
+    max_total_bytes: int = 240,
+) -> str:
+    """Рендерит шаблон фильма с гарантией непревышения файлового лимита."""
+    ext_b = len(ext.encode("utf-8")) if ext else 0
+    max_stem_b = max(40, max_total_bytes - ext_b)
+
+    target_stem = render_movie_template(
+        template,
+        show_title=show_title,
+        movie_title=movie_title,
+        year=year,
+        movie_year=movie_year,
+        quality=quality,
+        quality_title=quality_title,
+        edition=edition,
+        release_group=release_group,
+        imdb_id=imdb_id,
+        tmdb_id=tmdb_id,
+    )
+    if len(target_stem.encode("utf-8")) <= max_stem_b:
+        return target_stem
+
+    primary_title = movie_title or show_title
+    safe_short_title = pick_safe_title_candidate(
+        primary_title,
+        aliases=aliases,
+        max_bytes=100,
+    )
+    candidate = render_movie_template(
+        template,
+        show_title=safe_short_title if not movie_title else "",
+        movie_title=safe_short_title if movie_title else "",
+        year=year,
+        movie_year=movie_year,
+        quality=quality,
+        quality_title=quality_title,
+        edition=edition,
+        release_group=release_group,
+        imdb_id=imdb_id,
+        tmdb_id=tmdb_id,
+    )
+    if len(candidate.encode("utf-8")) <= max_stem_b:
+        return candidate
+
+    return truncate_fs_name(candidate, max_bytes=max_stem_b)
 
 
 def copy_file_with_progress(
@@ -1166,7 +1504,7 @@ def process_download(
     - обновляет статус Episode -> DOWNLOADED, прогресс 100%, записывает file_path
     """
     results = []
-    show_root = getattr(show, "path", None) or os.path.join(root_folder, sanitize_filename(getattr(show, "title", "") or "Show"))
+    show_root = ensure_safe_show_path(db, show, root_folder) if (db and show) else (getattr(show, "path", None) or os.path.join(root_folder, sanitize_filename(getattr(show, "title", "") or "Show")))
 
     keep_source = False
     use_hardlinks = True
@@ -1427,18 +1765,26 @@ def process_download(
         q_info = detect_file_quality(file_path, context_hints)
         quality = q_info.name
 
-        if parsed.kind not in (ReleaseKind.EPISODE, ReleaseKind.ABSOLUTE) or not parsed.episodes or parsed.season is None:
+        # Если номер серии уже успешно извлечен из имени файла, но сезон не определен —
+        # извлекаем сезон из родительской папки (не перетирая при этом уже найденные номера серий)
+        if parsed.kind in (ReleaseKind.EPISODE, ReleaseKind.ABSOLUTE) and parsed.episodes and parsed.season is None:
+            parent_dir = os.path.basename(os.path.dirname(file_path))
+            if parent_dir and parent_dir != os.path.basename(download_path):
+                from app.services.parser import detect_season_label
+                dir_s = detect_season_label(parent_dir)
+                if dir_s.get("type") == "numbered":
+                    parsed.season = dir_s["season"]
+                else:
+                    dir_parsed = parse_episode(parent_dir)
+                    if dir_parsed and dir_parsed.season is not None and not (dir_parsed.seasons and len(dir_parsed.seasons) > 1):
+                        parsed.season = dir_parsed.season
+
+        if parsed.kind not in (ReleaseKind.EPISODE, ReleaseKind.ABSOLUTE) or not parsed.episodes:
             parent_dir = os.path.basename(os.path.dirname(file_path))
             if parent_dir and parent_dir != os.path.basename(download_path):
                 parent_parsed = parse_episode(parent_dir + " " + filename)
-                if parent_parsed.kind == ReleaseKind.EPISODE and parent_parsed.episodes:
+                if parent_parsed.kind in (ReleaseKind.EPISODE, ReleaseKind.ABSOLUTE) and parent_parsed.episodes:
                     parsed = parent_parsed
-                elif parsed.episodes and parsed.season is None:
-                    from app.services.parser import detect_season_label
-                    dir_s = detect_season_label(parent_dir)
-                    if dir_s.get("type") == "numbered":
-                        parsed.season = dir_s["season"]
-                        parsed.kind = ReleaseKind.EPISODE
 
         if parsed.season is None:
             from app.services.parser import detect_season_label
@@ -1678,7 +2024,8 @@ def process_download(
                 # Скрываем папку fonts из библиотеки Jellyfin через .ignore
                 ensure_fonts_ignore(season_fonts_dir)
 
-            target_stem = render_episode_template(
+            aliases = [a.text for a in getattr(show, "aliases", []) or [] if getattr(a, "text", None)]
+            target_stem = safe_render_episode_stem(
                 rename_template,
                 show_title=show.title,
                 season=season_num,
@@ -1687,6 +2034,8 @@ def process_download(
                 absolute=absolute_num,
                 quality=quality,
                 year=show.year,
+                ext=ext,
+                aliases=aliases,
             )
             dest_video_path = os.path.join(target_dir, target_stem + ext)
 
@@ -2130,10 +2479,7 @@ def process_movie_download(
 
     release_files = find_release_files(download_path, specific_files=specific_files)
     video_files = release_files["video"]
-    movie_root = show.path or os.path.join(
-        root_folder,
-        f"{sanitize_filename(show.title)} ({show.year})" if show.year else sanitize_filename(show.title),
-    )
+    movie_root = ensure_safe_show_path(db, show, root_folder) if (db and show) else (getattr(show, "path", None) or os.path.join(root_folder, f"{sanitize_filename(show.title)} ({show.year})" if show.year else sanitize_filename(show.title)))
     _validate_media_operation_roots(
         settings,
         movie_root,
@@ -2273,7 +2619,8 @@ def process_movie_download(
     q_info = detect_file_quality(main_file, context_hints)
     quality = q_info.name
 
-    target_stem = render_movie_template(
+    aliases = [a.text for a in getattr(show, "aliases", []) or [] if getattr(a, "text", None)]
+    target_stem = safe_render_movie_stem(
         rename_template,
         show_title=show.title,
         year=show.year,
@@ -2281,6 +2628,8 @@ def process_movie_download(
         edition=movie_edition,
         imdb_id=getattr(show, "imdb_id", "") or "",
         tmdb_id=str(getattr(show, "tmdb_id", "") or ""),
+        ext=ext,
+        aliases=aliases,
     )
     dest_video_path = os.path.join(movie_root, target_stem + ext)
 

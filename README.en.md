@@ -8,12 +8,13 @@
 
 ---
 
-[![Release: v3.7.0](https://img.shields.io/badge/Release-v3.7.0-6838f7?style=for-the-badge&logo=github&logoColor=white)](https://github.com/lQwestl/aliasarr/releases/tag/v3.7.0)
-[![Docker](https://img.shields.io/badge/Docker-ghcr.io%2Flqwestl%2Faliasarr-00F0FF?style=for-the-badge&logo=docker&logoColor=black)](https://github.com/lQwestl/aliasarr/pkgs/container/aliasarr)
+[![CI](https://github.com/lQwestl/aliasarr/actions/workflows/ci.yml/badge.svg)](https://github.com/lQwestl/aliasarr/actions/workflows/ci.yml)
+[![Release: v4.0.1](https://img.shields.io/badge/Release-v4.0.1-6838f7?style=for-the-badge&logo=github&logoColor=white)](https://github.com/lQwestl/aliasarr/releases/tag/v4.0.1)
+[![Docker: amd64 | arm64](https://img.shields.io/badge/Docker-ghcr.io%2Flqwestl%2Faliasarr%20(amd64%20%7C%20arm64)-00F0FF?style=for-the-badge&logo=docker&logoColor=black)](https://github.com/lQwestl/aliasarr/pkgs/container/aliasarr)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-3b82f6?style=for-the-badge)](http://www.gnu.org/licenses/gpl.html)
 [![Python: 3.11+](https://img.shields.io/badge/Python-3.11%2B-10b981?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.100%2B-059669?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![UI: Vanguard Luxe](https://img.shields.io/badge/Design-Vanguard%20Luxe%20%2F%20Neo--Glass-a855f7?style=for-the-badge)](https://github.com/lQwestl/aliasarr)
+[![Design: Modern | Servarr | Studio](https://img.shields.io/badge/UI-Modern%20%7C%20Servarr%20%7C%20Design%20Studio-a855f7?style=for-the-badge)](https://github.com/lQwestl/aliasarr)
 [![i18n: RU | EN](https://img.shields.io/badge/i18n-RU%20%7C%20EN-e11d48?style=for-the-badge)](README.md)
 
 <p align="center">
@@ -29,7 +30,7 @@
 1. [About the Project & Concept](#about-the-project--concept)
 2. [Interactive UI Showcase](#interactive-ui-showcase)
 3. [Key Advantages & Killer Features](#key-advantages--killer-features)
-   - [Scoped Aliases & Offset (+Number Shifting)](#1-scoped-aliases--offset-number-shifting)
+   - [Scoped Aliases, Offset (+Number Shifting) & Season Splitter](#1-scoped-aliases-offset-number-shifting--season-splitter)
    - [Lossless Movie Merger (Multi-Part Releases)](#2-lossless-movie-merger-multi-part-releases)
    - [Movie Editions & TMDb Franchises (Sagas)](#3-movie-editions--tmdb-franchises-sagas)
    - [Diverse Tracker Ecosystem & Naming Quirks](#4-diverse-tracker-ecosystem--naming-quirks)
@@ -38,6 +39,8 @@
    - [Companion Files (Subtitles, Audio) & Fonts](#7-companion-files-subtitles-audio--fonts)
    - [Changing a Title's Folder Without Losing Links](#8-changing-a-titles-folder-without-losing-links)
    - [Bulk Library Import From Folders](#9-bulk-library-import-from-folders)
+   - [Automation: Import Lists, Delay Profiles, Tags & Recycle Bin](#10-automation-import-lists-delay-profiles-tags--recycle-bin)
+   - [Filesystem Safety (255 Bytes) & Fake-IP Proxy Support](#11-filesystem-safety-255-bytes--fake-ip-proxy-support)
 4. [Feature Comparison Matrix: Aliasarr vs Sonarr vs Radarr](#feature-comparison-matrix-aliasarr-vs-sonarr-vs-radarr)
 5. [Quickstart (Docker & Docker Compose)](#quickstart-docker--docker-compose)
 6. [Environment Variables and Volume Structure](#environment-variables-and-volume-structure)
@@ -53,18 +56,21 @@
 
 Popular PVR tools (Sonarr and Radarr) were originally built around the Western release scene with rigid standards for English title matching and flat season numbering. When dealing with international, bilingual, and anime trackers, users inevitably hit fundamental limitations:
 - **Inability to discover releases by localized, Japanese (Kanji/Romaji), or alternative titles**;
-- **Split-cours and multi-part seasons (Part 1, Part 2, Cour 1, Cour 2)**: tracker releases often number files starting from episode 01 for each part, while TheTVDB / TMDB catalog them as a continuous single season. Without offset shifting, importing the second part overwrites the first batch of episodes;
+- **Split-cours and multi-part seasons (Part 1, Part 2, Cour 1, Cour 2, ONA/OVA)**: tracker releases often number files starting from episode 01 for each part, while TheTVDB / TMDB catalog them as a continuous single season. Without offset shifting, importing the second part overwrites the first batch of episodes;
 - **Non-standard release structures**: patterns such as *«01-08 of 12»*, *«Seasons 1-3»*, Roman numerals (*«Season II»*), and local voiceover studios (*LostFilm*, *HDRezka*, *Red Head Sound*, *AniLibria*, etc.);
 - **Multi-disc movie releases (CD1/CD2)**: require manual merging or separate file naming before import;
 - **Workflow fragmentation**: separate instances for series (Sonarr) and movies (Radarr), requiring double the maintenance, resources, and configuration.
 
-**Aliasarr** solves all of these challenges out of the box, uniting management for **movies, TV series, and anime in a single lightweight service** with a lightning-fast **Vanguard Luxe / Neo-Glass** web UI that requires no Node.js build pipelines.
+**Aliasarr** solves all of these challenges out of the box, uniting management for **movies, TV series, and anime in a single lightweight service** with a lightning-fast Vanilla JS web UI and three design systems (**Aliasarr Modern**, **Servarr Classic**, and **Design Studio v4.0**), requiring no Node.js build pipelines.
 
 ---
 
 ## Interactive UI Showcase
 
-Aliasarr's interface is crafted with modern Neo-Glass and Vanguard Luxe design principles: translucent glass panels, responsive layout, micro-interactions, rich themes, and thoughtful ergonomics.
+In **v4.0.0**, the Aliasarr UI unifies the ergonomics of **Aliasarr Modern**, the familiar layout of **Servarr Classic** (Sonarr/Radarr-inspired), and the customizable **Design Studio**: 5 calibrated eye-friendly themes (*Nordic Slate*, *OLED Void*, *Deep Midnight*, *Emerald Spruce*, *Daylight Paper*), 4 App Shells, and an optional GPU-safe glass blur mode (`backdrop-filter`).
+
+> [!NOTE]
+> The screenshots below showcase the core interface workflows. **v4.0.0** additionally introduces **Design Studio** (6 archetypes and 8 presets), 5 calibrated color themes, **Servarr Classic** mode, and 4 search progress indicators (including **Laser Strip**).
 
 ### 1. Main Dashboard & Media Monitoring
 Comprehensive analytics across your entire library (TV shows, movies, anime), monitor statuses, disk usage, partition health, an interactive upcoming calendar graph, recent grabs, and active indexer health checks.
@@ -79,15 +85,15 @@ Comprehensive analytics across your entire library (TV shows, movies, anime), mo
 ### 2. Media Library: Display Modes for Every Workflow
 Aliasarr supports three distinct library viewing modes:
 
-#### A. Poster Grid (Neo-Glass Posters Grid)
-Rich posters featuring floating glass completion badges (e.g. `12 / 12`), micro-progress bars, quality profile badges, and an alphabetical quick-jump bar.
+#### A. Poster Grid
+Rich posters featuring completion badges (e.g. `12 / 12`), micro-progress bars, quality profile badges, 5 grid sizes (`XS`–`XL`), filtering, and an alphabetical quick-jump bar.
 <div align="center">
   <img src="docs/screenshots/02_library_grid.jpg" alt="Media Library — Poster Grid" width="100%">
-  <p><i>Neo-Glass poster grid with floating badges and filtering</i></p>
+  <p><i>Poster grid with completion badges and rapid filtering</i></p>
 </div>
 
-#### B. Card Style Customization
-A real-time modal allows switching between visual styles: **Neo-Glass (Floating Badges — Flagship)**, **Cinematic Luxe (Gradient overlay)**, and **Classic (Standard bottom progress bar)**.
+#### B. Card Style Customization & Modals
+A real-time modal allows switching between card visual styles (**Modern / Floating Badges**, **Cinematic**, **Classic / Bottom Progress Bar**), selecting **poster sizes (`XS`–`XL`)**, and picking search progress indicators. The Show Modal supports **`←` / `→` gallery navigation** across the current filtered list and a **LIFO `Escape` closing stack** for nested modals and popups.
 <div align="center">
   <img src="docs/screenshots/03_card_styles_modal.jpg" alt="Card Style Customization" width="75%">
   <p><i>Card style selection modal for fine-tuning library visuals</i></p>
@@ -107,14 +113,14 @@ Expanded hero cards featuring full synopses, genres, premiere dates, and next ep
   <p><i>Detailed overview mode displaying expanded descriptions and metadata</i></p>
 </div>
 
-#### E. Spotlight Quick Search & Command Palette (`Ctrl+K` / `⌘K`)
-Instant search modal triggered by keyboard shortcut with automatic OS detection (`⌘K` on macOS, `Ctrl+K` on Windows/Linux) and three layout options: compact **Spotlight Bar**, **Action Button**, or standard **Classic Full** input.
+#### E. Spotlight Quick Search (`Ctrl+K` / `⌘K`), IMDb ID Lookup & Progress Indicators
+Instant search modal triggered by keyboard shortcut (`⌘K` on macOS, `Ctrl+K` on Windows/Linux) with three layout options (**Spotlight Bar**, **Action Button**, **Classic Full**), **direct title lookup by IMDb ID or URL** (`tt0903747`, `imdb:tt0903747`, `https://www.imdb.com/title/...`, `m.imdb.com`, localized paths), and 4 live search progress indicators (**Vanguard HUD**, **Laser Strip**, **Micro-Pill**, **Smart Button**).
 
 ---
 
 ### 3. Movie Collections & Franchises (TMDb Movie Sagas)
 A dedicated experience for cinema enthusiasts: automatic grouping of movies into official sagas and franchises (*«Avatar»*, *«Dune»*, *«Star Wars»*, *«Marvel Cinematic Universe»*, etc.).
-The saga card organizes titles chronologically by premiere date, complete with a **1-click «Add Missing Movies»** action.
+In v4.0.0, collections feature an expanded `1180px` hero modal, quality badges, a monitored toggle filter, sorting controls, prev/next collection navigation, 3 collection card styles, and a **1-click «Add Missing Movies»** action. Official collection posters and high-resolution backdrops are fetched automatically.
 
 <div align="center">
   <img src="docs/screenshots/06_collections_franchises.jpg" alt="Movie Collections and Franchises" width="100%">
@@ -164,11 +170,15 @@ Transparent audit for every processed release: visual pipeline stages **Search $
 
 ---
 
-### 8. Settings Center & Visual Customization
-Granular control over API keys, integrations, UI language (RU/EN), color palettes (*Neon Midnight*, *Obsidian*, *Dracula*, *Light*), scrollbar behavior (autohide), and switching between **Classic Neo-Glass** and **Vanguard Luxe** design aesthetics.
+### 8. Design Studio (v4.0) & Settings Center
+Full in-app visual customization alongside granular API key, integration, automation, and interface language (`RU`/`EN`) management:
+- **3 Design Systems**: **Aliasarr Modern** (default ergonomics), **Servarr Classic** (Sonarr/Radarr-inspired layout with classic card title buttons), and **Custom Studio** (deep customization).
+- **5 Calibrated Themes**: *Nordic Slate* (`slate`), *OLED Void* (`oled`), *Deep Midnight* (`indigo`), *Emerald Spruce* (`pine`), and *Daylight Paper* (`paper`), plus 6 Studio archetypes and 8 ready-made presets.
+- **4 App Shells**: `Sidebar Left`, `Mini-Sidebar` (`72px`), `Top-Nav` (`Compact + More` / `Grouped` / `Icons Pill` with HUD/Drawer tasks widget), and `Floating Dock`.
+- **Typography, Badge & Geometry Studio**: selectable UI/Mono fonts (*Geist*, *Outfit*, *Inter*, *Roboto*, *Syne*, *JetBrains Mono*), badge shapes/styles, `Fluid` / `Boxed (1500px)` container width, scrollbar modes, background grain/solid texture, optional GPU-safe blur (`off` by default), and JSON preset export/import.
 <div align="center">
   <img src="docs/screenshots/12_settings.jpg" alt="System and UI Settings" width="100%">
-  <p><i>Settings control panel for system configuration, API access, and theme customizers</i></p>
+  <p><i>Settings control panel for system configuration, API access, themes, and UI layout</i></p>
 </div>
 
 ---
@@ -192,7 +202,7 @@ Generate full and configuration snapshots as ZIP + SQLite dumps. Automated sched
 ---
 
 ### 11. Fully-Featured REST API (Swagger / OpenAPI 3.1)
-Built-in interactive Swagger UI documentation (`/docs`), covering every endpoint for managing titles, seasons, episodes, aliases, split-cours, indexers, and download clients.
+Built-in interactive Swagger UI documentation (`/api/docs`), covering every endpoint for managing titles, seasons, episodes, aliases, split-cours, collections, import lists, indexers, and download clients, plus the bilingual built-in Wiki (`/wiki` or `/docs`).
 <div align="center">
   <img src="docs/screenshots/15_api_swagger.jpg" alt="Swagger OpenAPI Documentation" width="100%">
   <p><i>Interactive Swagger / OpenAPI 3.1 console for external integrations and scripting</i></p>
@@ -202,12 +212,13 @@ Built-in interactive Swagger UI documentation (`/docs`), covering every endpoint
 
 ## Key Advantages & Killer Features
 
-### 1. Scoped Aliases & Offset (+Number Shifting)
-Many popular anime and television series are cataloged on TheTVDB / TMDB as a **single season with continuous numbering** (e.g., 24–26 episodes in Season 1). Release groups on trackers, however, routinely package them as split-cours:
+### 1. Scoped Aliases, Offset (+Number Shifting) & Season Splitter
+Many popular anime and television series are cataloged on TheTVDB / TMDB as a **single season with continuous numbering** (e.g., 24–26 episodes in Season 1). Release groups on trackers, however, routinely package them as split-cours or standalone OVA/ONA arcs:
 - **Part 1**: `Space Dandy TV-1 [01-13]`
 - **Part 2**: `Space Dandy TV-2 [01-13]` or `Space Dandy 2nd Season [01-13]`
+- **ONA / OVA / Specials**: story arcs packaged separately by trackers from the main season (Season `0` or dedicated episode ranges)
 
-The **Scoped Aliases & Offset** feature links a search alias to a specific season/episode range and applies a mathematical offset formula:
+The **Scoped Aliases & Offset** feature and built-in **Season Splitter** support configuring part types (`TV / Season`, `Part`, `Cour`, `ONA / OVA / Special`), linking a search alias to a specific season/episode range, and applying a mathematical offset formula:
 
 $$\text{Episode Number in Library} = \text{Episode Number in Torrent} + \text{Offset}$$
 
@@ -312,6 +323,18 @@ Moving a collection over from another solution, or pointing Aliasarr at a librar
 
 ---
 
+### 10. Automation: Import Lists, Delay Profiles, Tags & Recycle Bin
+- **Import Lists**: scheduled discovery and auto-addition of new releases from **TMDb Lists**, **TMDb Person** (actor/director filmographies), and **Trakt Lists**.
+- **Delay Profiles**: configurable grace periods before grabbing releases (by protocol/preference), with automatic bypass once target quality is met.
+- **Tags**: unified tagging across titles, quality profiles, indexers, and delay rules to scope automation rules cleanly.
+- **Recycle Bin**: safe temporary quarantine for deleted or upgraded video files, allowing one-click restoration or manual purge from the UI.
+
+---
+
+### 11. Filesystem Safety (255 Bytes) & Fake-IP Proxy Support
+- **`NAME_MAX` (255-Byte UTF-8) Guard**: preflight validation for title paths plus atomic truncation of long filenames and temporary staging files (protecting against `ENAMETOOLONG` on Linux ext4/ZFS/XFS with long Japanese/Russian titles), surfaced with UI warnings.
+- **Local `MediaCover` Cache & Fake-IP Support**: posters and backdrops are cached locally (`/config/MediaCover`), while SSRF protection explicitly allows **`198.18.0.0/15` Fake-IP** ranges for transparent proxies (*Clash*, *Sing-box*, *Xray*, *Keenetic*, *SmartDNS*).
+
 ---
 
 ## Feature Comparison Matrix: Aliasarr vs Sonarr vs Radarr
@@ -321,33 +344,34 @@ Moving a collection over from another solution, or pointing Aliasarr at a librar
 | **All-in-One Suite (Movies + TV Series + Anime)** | **Yes (Unified Service)** | No (TV Series Only) | No (Movies Only) |
 | **Multilingual Aliases (EN / RU / JP / Kanji)** | **Native (`/`, `\|` splitting)** | Limited | Limited |
 | **Scoped Aliases (+Offset Shifting for Split-Cours)** | **Native with formulas** | No | Not Applicable |
-| **Season Splitter (Split-Cour / Part 1, 2)** | **Built-in editor** | No | Not Applicable |
+| **Season Splitter (Split-Cour / ONA / OVA)** | **Built-in editor** | No | Not Applicable |
 | **Lossless Movie Merger (CD1+CD2 Concatenation)** | **Automatic (mkvmerge/ffmpeg)** | No | Requires manual merge |
 | **TMDb Sagas & Franchises (1-Click Collection Import)**| **Native with saga progress**| No | Basic Lists |
+| **Import Lists (TMDb / Trakt), Delay Profiles, Tags** | **Native in unified UI** | Separate instances | Separate instances |
+| **Title Lookup by IMDb ID & URL (`tt...`)** | **Native (`tt...` / URL)** | Yes | Yes |
 | **Regional Tracker Parsing («01-08 of 12», dub groups)**| **100% Comprehensive** | Frequently fails | Frequently fails |
 | **Ongoing Tracker Thread Sync (Selective Updates)** | **Yes (Incremental Grabs)** | No | No |
 | **Downgrade Protection (MediaProbe Inspection)** | **Yes (Real File Inspection)**| Header-based only | Header-based only |
 | **Per-Tracker Seeding Rules (Ratio / Time Limits)** | **Customized per Tracker** | Limited | Limited |
 | **Built-in pure-Python Media Inspector** | **Yes (Zero Dependencies)** | Requires ffprobe | Requires ffprobe |
-| **2FA TOTP & RBAC (Role-Based Access Control)** | **Native in Web UI** | No | No |
+| **RBAC (6 Roles, 23 Permissions) & 2FA TOTP** | **Native in Web UI** | No | No |
 | **Autonomous 100-Year Self-Signed SSL** | **Yes (Auto-Renewing)** | No | No |
-| **Zero-Build Vanilla SPA Interface** | **Yes (0 ms build, instant load)**| Heavy Webpack build | Heavy Webpack build |
-| **Spotlight Quick Search (`Ctrl+K` / `⌘K`)** | **Yes (3 layout modes)** | No | No |
+| **3 Design Systems & Design Studio (0 ms Build)** | **Modern / Servarr / Studio + 5 Themes** | Fixed UI | Fixed UI |
+| **Spotlight Quick Search (`Ctrl+K` / `⌘K`)** | **Yes (3 layouts, 4 indicators)** | No | No |
+| **Multi-Arch Docker (`linux/amd64`, `linux/arm64`)** | **Yes (GHCR)** | Yes | Yes |
 | **Torrent Isolation by Hash** | **Yes (never touches foreign torrents)** | Potential conflicts | Potential conflicts |
 
 ---
 
 ## Quickstart (Docker & Docker Compose)
 
-The fastest and most reliable deployment method is using the pre-built container from the GitHub Container Registry (GHCR).
+The fastest and most reliable deployment method is using the pre-built **multi-arch** container from GitHub Container Registry (GHCR), supporting **`linux/amd64`** and **`linux/arm64`** (x86_64 servers, Raspberry Pi, ARM NAS, Apple Silicon).
 
 ### 1. Launch with Docker Compose (Recommended)
 
 Create a `docker-compose.yml` file:
 
 ```yaml
-version: "3.8"
-
 services:
   aliasarr:
     image: ghcr.io/lqwestl/aliasarr:latest
@@ -362,9 +386,10 @@ services:
       - TZ=UTC
       # - DATABASE_URL=sqlite:////config/aliasarr.db   # Default SQLite WAL
     volumes:
-      - ./config:/config                  # Database, settings, certs, and backups
-      - /mnt/storage/downloads:/downloads # Torrent client download directory
-      - /mnt/storage/media:/media         # Media library (movies, series, anime)
+      - ./config:/config                  # Database, settings, MediaCover, certs, and backups
+      - /mnt/storage:/data                # Shared root volume for instant Hardlinks:
+                                          #   /mnt/storage/downloads -> /data/downloads
+                                          #   /mnt/storage/media     -> /data/media
 ```
 
 Start the container:
@@ -389,25 +414,30 @@ docker run -d \
   -e PGID=1000 \
   -e TZ=UTC \
   -v $(pwd)/config:/config \
-  -v /mnt/storage/downloads:/downloads \
-  -v /mnt/storage/media:/media \
+  -v /mnt/storage:/data \
   ghcr.io/lqwestl/aliasarr:latest
 ```
 
 ---
 
+### Import Kinorium lists
+
+Under **Settings → Automation → Import lists**, choose **Kinorium** and paste a public collection or watchlist URL, such as `https://ru.kinorium.com/user/123/collection/movie/456/`. Remove any query string or fragment. Open **Preview** to review new titles, existing titles and skipped matches before enabling the list. Aliasarr checks enabled lists every six hours by default. Turn on **Search and download after adding** for automatic downloads.
+
+A public list can contain up to 500 movies and series. Aliasarr checks directors or cast for ambiguous matches and tries the next configured provider if the match remains uncertain. Unconfirmed titles stay in the preview. Removing a title from Kinorium keeps it in your library.
+
 ## Environment Variables and Volume Structure
 
 ### Volume Mounting Strategy
-For **Hardlinks** to operate with maximum speed and zero storage duplication, the downloads directory and media library must reside within the **same filesystem mount**:
+For **Hardlinks** to operate with maximum speed and zero storage duplication, the downloads directory and media library must reside within the **same filesystem mount (`/data`)**:
 
 ```
-/mnt/storage/
-├── downloads/      <-- Inbound downloads directory for qBit / Transmission
+/mnt/storage/             --> /data/
+├── downloads/            <-- Inbound downloads directory for qBittorrent / Transmission
 └── media/
-    ├── serials/    <-- Root series directory
-    ├── films/      <-- Root movies directory
-    └── anime/      <-- Root anime directory
+    ├── serials/          <-- Root series directory
+    ├── films/            <-- Root movies directory
+    └── anime/            <-- Root anime directory
 ```
 
 ### Key Environment Variables
@@ -431,23 +461,24 @@ For **Hardlinks** to operate with maximum speed and zero storage duplication, th
 ## System Architecture
 
 ```
-                             ┌──────────────────────────────────────┐
-                             │        Web Browser / Clients         │
-                             │  (Vanguard Luxe / Neo-Glass SPA UI)  │
-                             └──────────────────┬───────────────────┘
-                                                │ REST API / WebSocket
-                                                ▼
+                             ┌───────────────────────────────────────────┐
+                             │            Web Browser / Clients          │
+                             │  (Modern / Servarr Classic / Studio SPA)  │
+                             └─────────────────────┬─────────────────────┘
+                                                   │ REST API / WebSocket
+                                                   ▼
 ┌───────────────────────────────────────────────────────────────────────────────────┐
 │                                   FastAPI Core                                    │
 │                                                                                   │
 │  ┌─────────────────┐    ┌──────────────────┐    ┌──────────────────────────────┐  │
-│  │   Auth & RBAC   │    │  DecisionEngine  │    │      Metadata Provider       │  │
-│  │  (2FA / Cookies)│    │ (Scores, Cutoff) │    │(TMDB, TVMaze, SkyHook, TVDB) │  │
+│  │  Auth & RBAC    │    │  DecisionEngine  │    │      Metadata Provider       │  │
+│  │(2FA, 23 perms)  │    │(Scores, Cutoff,  │    │(TMDB, IMDb ID, TVMaze,       │  │
+│  │                 │    │ Delay Profiles)  │    │ SkyHook, TVDB, Sagas)        │  │
 │  └─────────────────┘    └────────┬─────────┘    └──────────────────────────────┘  │
 │                                  │                                                │
 │  ┌───────────────────────────────────────────────┐   ┌─────────────────────────┐  │
 │  │        Universal Parser & Release Matcher     │   │   APScheduler Workers   │  │
-│  │ (Scoped Aliases, SXXEXX, Anime, Split-Cour)   │   │  (AutoSearch, Monitor)  │  │
+│  │ (Scoped Aliases, Season Splitter, ONA/OVA)    │   │(AutoSearch, ImportLists)│  │
 │  └───────────────────────┬───────────────────────┘   └────────────┬────────────┘  │
 └──────────────────────────┼────────────────────────────────────────┼───────────────┘
                            │                                        │
@@ -456,7 +487,7 @@ For **Hardlinks** to operate with maximum speed and zero storage duplication, th
 ┌──────────────────────┐       ┌──────────────────────┐ ┌───────────────────────────┐
 │   Torznab / Nyaa     │       │   Download Clients   │ │      Postprocess Hub      │
 │     Indexers         │       │ (qBit, Transmission, │ │ (Hardlinks, Lossless Merge│
-│(RateLimiter, Backoff)│       │  Deluge, rTorrent)   │ │  MediaProbe, Cleanups)    │
+│(RateLimiter, Backoff)│       │  Deluge, rTorrent)   │ │  255B Guard, Recycle Bin) │
 └──────────────────────┘       └──────────────────────┘ └─────────────┬─────────────┘
                                                                       │ Inode Link / Concat
                                                                       ▼
@@ -470,22 +501,24 @@ For **Hardlinks** to operate with maximum speed and zero storage duplication, th
 
 ## Security, RBAC, and Audit
 
-1. **Role-Based Access Control (RBAC)**:
-   - `Admin` — Full access to settings, user management, backups, and library.
-   - `Manager` — Library management, quality profiles, and indexer settings.
-   - `User` — Adding titles and manual release grabbing.
-   - `Viewer` — Read-only access to library items and calendar schedules.
+1. **Role-Based Access Control (RBAC — 6 Roles, 23 Permissions)**:
+   - `Owner` — Primary instance owner (non-deletable superadmin).
+   - `Admin` — Full access to settings, user management, backups, SSL, and library.
+   - `Moderator` — Library management, quality profiles, indexers, downloaders, and bulk import.
+   - `User` — Adding titles and manual release search/grab.
+   - `Viewer` — Read-only access to library items, calendar schedules, and history.
+   - `Custom` — Granular assignment of any subset of the 23 permission flags.
 2. **Two-Factor Authentication (2FA TOTP)**:
-   - Compatible with Google Authenticator, Aegis, 1Password, Bitwarden.
-   - Generates one-time emergency recovery codes.
+   - Standard RFC 6238 TOTP compatible with Google Authenticator, Aegis, 1Password, Bitwarden, Apple Keychain, etc.
+   - Supports per-account or enforced policies (`users_choice` / `enforce_all`). If a device is lost, 2FA can be reset by an Owner/Admin in User Management (`Settings → Users`) or credentials reset via CLI (`python -m app.cli reset-admin`).
 3. **Autonomous Self-Signed SSL**:
    - Automated generation of RSA 2048 X.509 certificates with maximum validity (~100 years).
    - Automatic renewal 30 days prior to expiration.
 4. **Transactional Safety Rollback Snapshot**:
    - Creates an automated database snapshot immediately before restoring any backup; any restore error triggers a full transaction rollback preventing partial state corruption.
-5. **SSRF & Path Traversal Guards**:
-   - Poster fetching strictly blocks private networks (RFC1918), loopback (`127.0.0.1`, `::1`), and cloud metadata services (`169.254.169.254`).
-   - Title paths and filenames are sanitized to prevent directory traversal escapes.
+5. **SSRF, Path Traversal & `ENAMETOOLONG` Guards**:
+   - Poster fetching blocks private networks (RFC1918), loopback (`127.0.0.1`, `::1`), and cloud metadata services (`169.254.169.254`), while explicitly permitting **`198.18.0.0/15` Fake-IP** ranges for transparent proxies (Clash / Sing-box / Xray / Keenetic / SmartDNS).
+   - Title paths and filenames are sanitized against directory traversal and checked against the Linux `NAME_MAX` 255-byte UTF-8 limit.
 6. **Non-Root Docker Container (`PUID:PGID`)**:
    - Runs as an unprivileged user with automatic volume permission mapping via the bundled entrypoint script.
 
@@ -493,7 +526,7 @@ For **Hardlinks** to operate with maximum speed and zero storage duplication, th
 
 ## REST API and Automation
 
-Aliasarr exposes an open RESTful API with integrated Swagger documentation (`/docs`):
+Aliasarr exposes an open RESTful API with integrated interactive Swagger documentation (`/api/docs`) alongside the built-in Wiki (`/wiki` or `/docs`):
 
 ```bash
 # Get all titles in library
@@ -507,13 +540,13 @@ curl -X POST "http://localhost:8989/api/v1/shows/42/aliases" \
   -d '{
     "text": "Space Dandy TV-2",
     "season_number": 1,
-    "episode_from": 14,
-    "episode_to": 26,
+    "episode_start": 14,
+    "episode_end": 26,
     "episode_offset": 13
   }'
 
 # Trigger an immediate search for wanted episodes
-curl -X POST "http://localhost:8989/api/v1/wanted/search" \
+curl -X POST "http://localhost:8989/api/v1/search/wanted" \
   -H "X-Api-Key: YOUR_API_KEY"
 ```
 

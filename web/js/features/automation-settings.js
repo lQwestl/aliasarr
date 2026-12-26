@@ -124,7 +124,10 @@
     const source = el("import-list-source")?.value;
     el("import-list-username-wrap").style.display = source === "trakt_list" ? "" : "none";
     el("import-list-api-key-wrap").style.display = source === "kinorium" ? "none" : "";
-    el("import-list-source-id-label").textContent = source === "kinorium" ? "Ссылка на публичный список" : "ID / slug списка";
+    el("import-list-source-id").placeholder = source === "kinorium" ? "https://ru.kinorium.com/user/123/collection/movie/456/" : "";
+    const label = el("import-list-source-id-label");
+    label.dataset.i18n = source === "kinorium" ? "imports.url" : "imports.id";
+    label.textContent = t(label.dataset.i18n);
   }
 
   async function createImportList() {
@@ -145,7 +148,7 @@
       search_on_add: !!el("import-list-search")?.checked,
       tag_ids: [],
     };
-    if (!payload.name || !payload.source_id) return notify("Укажите название и адрес или ID списка", true);
+    if (!payload.name || !payload.source_id) return notify(t("imports.required"), true);
     try {
       await api("/api/v1/import-lists", { method: "POST", body: JSON.stringify(payload) });
       el("import-list-api-key").value = "";
@@ -160,16 +163,16 @@
       const isKinorium = item.source === "kinorium";
       return `<div>
         <div class="automation-row"><div class="automation-row-main"><strong>${safe(item.name)}</strong>
-          <span class="hint">${isKinorium ? "Кинориум" : safe(item.source)} · ${item.enabled ? `каждые ${item.interval_minutes} мин` : "Отключён"}${item.last_error ? ` · Ошибка: ${safe(item.last_error)}` : ""}</span>
-          ${isKinorium ? `<label><input type="checkbox" data-import-list-setting="${item.id}" ${item.search_on_add ? "checked" : ""} onchange="updateKinoriumList(${item.id}, {search_on_add: this.checked})"> Искать и загружать после добавления</label>` : ""}
+          <span class="hint">${isKinorium ? t("imports.kinorium") : safe(item.source)} · ${item.enabled ? t("imports.interval", {minutes: item.interval_minutes}) : t("imports.disabled")}${item.last_error ? ` · ${t("imports.error")}: ${safe(item.last_error)}` : ""}</span>
+          ${isKinorium ? `<label class="switch-toggle"><input type="checkbox" data-import-list-setting="${item.id}" ${item.search_on_add ? "checked" : ""} onchange="updateKinoriumList(${item.id}, {search_on_add: this.checked})"><span class="switch-slider"></span><span class="switch-title">${t("imports.search")}</span></label>` : ""}
         </div>
-        <button class="btn btn-secondary btn-small" onclick="previewImportList(${item.id})">Предпросмотр</button>
-        ${isKinorium ? `<button class="btn btn-secondary btn-small" data-import-list-setting="${item.id}" onclick="updateKinoriumList(${item.id}, {enabled: ${!item.enabled}})">${item.enabled ? "Приостановить" : "Включить"}</button>` : ""}
-        <button class="btn btn-primary btn-small" data-import-list-setting="${item.id}" onclick="syncImportList(${item.id})" ${isKinorium && !item.enabled ? "disabled" : ""}>Синхронизировать</button>
-        <button class="btn-icon-only danger" title="Удалить список" onclick="deleteImportList(${item.id})"><i data-lucide="trash-2" class="ico-sm"></i></button></div>
-        ${isKinorium ? `<div id="import-list-preview-${item.id}" class="automation-row" aria-live="polite" style="display:none"></div>` : ""}
+        <button class="btn btn-secondary btn-small" onclick="previewImportList(${item.id})">${t("imports.preview")}</button>
+        ${isKinorium ? `<button class="btn btn-secondary btn-small" data-import-list-setting="${item.id}" onclick="updateKinoriumList(${item.id}, {enabled: ${!item.enabled}})">${item.enabled ? t("imports.pause") : t("imports.enable")}</button>` : ""}
+        <button class="btn btn-primary btn-small" data-import-list-setting="${item.id}" onclick="syncImportList(${item.id})" ${isKinorium && !item.enabled ? "disabled" : ""}>${t("imports.sync")}</button>
+        <button class="btn-icon-only danger" title="${t("imports.delete")}" onclick="deleteImportList(${item.id})"><i data-lucide="trash-2" class="ico-sm"></i></button></div>
+        ${isKinorium ? `<div id="import-list-preview-${item.id}" aria-live="polite" style="display:none; max-height:40vh; overflow-y:auto"></div>` : ""}
       </div>`;
-    }).join("") : `<div class="automation-empty">Списки импорта не настроены</div>`;
+    }).join("") : `<div class="automation-empty">${t("imports.empty")}</div>`;
   }
 
   async function updateKinoriumList(listId, changes) {
@@ -192,21 +195,21 @@
     const container = el(`import-list-preview-${listId}`);
     if (container) {
       container.style.display = "";
-      container.textContent = "Проверяем список…";
+      container.textContent = t("imports.loading");
     }
     try {
       const result = await api(`/api/v1/import-lists/${listId}/preview`, { method: "POST" });
-      const summary = `Новых: ${result.add_count}. Уже есть: ${result.existing_count}. Дублей: ${result.duplicate_count}.`;
+      const summary = t("imports.summary", result);
       if (!container) return notify(summary);
       const details = document.createElement("details");
       details.open = true;
       const heading = document.createElement("summary");
-      heading.textContent = `${summary} Пропущено: ${result.skip_count}.`;
+      heading.textContent = `${summary} ${t("imports.skipped", result)}`;
       const list = document.createElement("ul");
       for (const entry of result.entries) {
         const line = document.createElement("li");
-        const action = { add: "Будет добавлено", exists: "Уже в медиатеке", skip: entry.reason };
-        line.textContent = `${entry.title || "Карточка без названия"}${entry.year ? ` (${entry.year})` : ""} · ${action[entry.action]}`;
+        const action = { add: t("imports.add"), exists: t("imports.exists"), skip: entry.reason };
+        line.textContent = `${entry.title || t("imports.unknown")}${entry.year ? ` (${entry.year})` : ""} · ${action[entry.action]}`;
         list.append(line);
       }
       details.append(heading, list);
@@ -220,7 +223,7 @@
   async function syncImportList(listId) {
     try {
       await api(`/api/v1/import-lists/${listId}/sync`, { method: "POST" });
-      notify("Синхронизация поставлена в очередь");
+      notify(t("imports.queued"));
       if (typeof loadTasksStatus === "function") loadTasksStatus(true);
     } catch (error) { notify(error.message, true); }
   }

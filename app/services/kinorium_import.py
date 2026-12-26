@@ -19,6 +19,11 @@ from app.services.metadata import BaseMetadataClient, MetadataResult, MetadataSh
 
 HOST = "https://ru.kinorium.com"
 LIST_PATH = r"/user/([1-9][0-9]*)/collection/(?:movie/)?([1-9][0-9]*|future)/?"
+HTML_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.7",
+}
 PAGE_SIZE = 50
 MAX_ITEMS = 500
 MAX_PAGE_BYTES = 2_000_000
@@ -190,19 +195,29 @@ class KinoriumAdapter:
     async def _resolve_cards(
         self, http: httpx.AsyncClient, cards: list[Card], definition: ImportListDefinition,
     ) -> tuple[list[ImportListItem], int]:
-        items = []
-        invalid = 0
-        for card in cards:
-            if (card.media_type == "movie" and not definition.include_movies) or (
-                card.media_type == "series" and not definition.include_series
-            ):
-                invalid += 1
-                continue
-            items.append(await self._resolve(http, card, definition))
-        return items, invalid
+        selected = [
+            card for card in cards
+            if not ((card.media_type == "movie" and not definition.include_movies)
+                    or (card.media_type == "series" and not definition.include_series))
+        ]
+        pending = iter(enumerate(selected))
+        items = [None] * len(selected)
+
+        async def worker():
+            for index, card in pending:
+                items[index] = await self._resolve(http, card, definition)
+
+        workers = [asyncio.create_task(worker()) for _ in range(min(4, len(selected)))]
+        try:
+            await asyncio.gather(*workers)
+        finally:
+            for task in workers:
+                task.cancel()
+            await asyncio.gather(*workers, return_exceptions=True)
+        return items, len(cards) - len(selected)
 
     async def _html(self, http: httpx.AsyncClient, url: str, *, params=None) -> str:
-        async with http.stream("GET", url, params=params) as response:
+        async with http.stream("GET", url, params=params, headers=HTML_HEADERS) as response:
             if response.status_code not in (200, 429):
                 raise KinoriumError(f"Кинориум вернул HTTP {response.status_code}. Проверьте доступность списка")
             body = bytearray()
@@ -255,6 +270,7 @@ class KinoriumAdapter:
         if not item.title or not item.year or not item.media_type:
             return replace(item, skip_reason="Кинориум не указал название, год или тип")
 
+        skip_reason = "В источниках метаданных нет точного совпадения по названию, году и типу"
         errors = []
         for source, client in self.sources.get(item.media_type, []):
             try:
@@ -267,7 +283,8 @@ class KinoriumAdapter:
                 else:
                     match = await self._match_credits(http, client, card.id, item.media_type, candidates)
                     if match is None:
-                        return replace(item, skip_reason="Для совпадения нужно подтвердить режиссёра или актёров")
+                        skip_reason = "Для совпадения нужно подтвердить режиссёра или актёров"
+                        continue
                     selected, details = match
                 if _detail_year(details) not in (None, item.year) or (
                     details.content_type and details.content_type != item.media_type
@@ -293,7 +310,7 @@ class KinoriumAdapter:
                 "Не удалось получить данные из источников метаданных",
                 retry_at=max(deadlines, default=None),
             ) from errors[-1]
-        return replace(item, skip_reason="В источниках метаданных нет точного совпадения по названию, году и типу")
+        return replace(item, skip_reason=skip_reason)
 
     async def _candidates(
         self, client: BaseMetadataClient, item: ImportListItem, original: str,
@@ -336,7 +353,7 @@ class KinoriumAdapter:
             details = candidate.details or await client.get_details(candidate.result.external_id)
             if not details.tmdb_id:
                 continue
-            names = await self.tmdb.get_credit_names(media_type, details.tmdb_id)
+            names = await self.tmdb.get_credit_names(http, media_type, details.tmdb_id)
             matched_directors = directors & {_normalize(name) for name in names[0]}
             matched_actors = actors & {_normalize(name) for name in names[1]}
             if matched_directors or len(matched_actors) >= 2:

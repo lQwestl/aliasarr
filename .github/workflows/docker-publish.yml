@@ -1,19 +1,17 @@
 name: Docker Publish
 
 on:
-  push:
-    branches: [ "main" ]
-    tags: [ "v*.*.*" ]
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
-      - ".agents/**"
-      - ".gitignore"
-      - "LICENSE"
+  workflow_call:
+    inputs:
+      skip_tests:
+        description: "Skip unit tests when already executed by caller CI workflow"
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: docker-publish-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -21,23 +19,25 @@ env:
 
 jobs:
   test:
-    # Образ публикуется только из кода, прошедшего тесты: раньше в latest
-    # уходила любая сборка main, даже с упавшим тестом.
+    # При запуске из CI-воркфлоу юнит-тесты уже пройдены (матрица 3.10–3.12).
+    # При ручном запуске workflow_dispatch тесты выполняются здесь перед сборкой.
     name: Run Unit Tests
+    if: ${{ !inputs.skip_tests }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: "pip"
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
           pip install -r requirements.txt
 
       - name: Run test suite
@@ -46,6 +46,7 @@ jobs:
   build-and-push:
     name: Build and Push Docker Image
     needs: test
+    if: ${{ always() && !cancelled() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -55,8 +56,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # QEMU нужен только при мультиплатформенной сборке (main и релизные теги v*).
+      # Для веток feature/** эмуляция отключается для максимальной скорости сборки.
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -66,7 +70,7 @@ jobs:
           echo "IMAGE_NAME=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -81,44 +85,229 @@ jobs:
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=ref,event=branch
             type=ref,event=tag
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
             type=sha
 
+      - name: Check and Ensure Base Image
+        id: base
+        env:
+          IS_MULTI_ARCH: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import subprocess
+
+          image_name = os.environ["IMAGE_NAME"]
+          registry = os.environ["REGISTRY"]
+          multi_arch = os.environ.get("IS_MULTI_ARCH") == "true"
+
+          h = hashlib.sha256()
+          for path in ("Dockerfile.base", "requirements.txt"):
+              h.update(path.encode("utf-8"))
+              with open(path, "rb") as f:
+                  h.update(f.read())
+          base_hash = h.hexdigest()[:16]
+
+          base_repo = f"{registry}/{image_name}-base"
+          hash_tag = f"{base_repo}:sha-{base_hash}"
+          stable_tag = f"{base_repo}:3.11"
+          latest_tag = f"{base_repo}:latest"
+          feature_tag = f"{base_repo}:feature-amd64"
+          required = {"linux/amd64", "linux/arm64"} if multi_arch else {"linux/amd64"}
+          cache_tag = "buildcache" if multi_arch else "buildcache-feature"
+
+          def has_platforms(ref: str) -> bool:
+              proc = subprocess.run(
+                  ["docker", "buildx", "imagetools", "inspect", "--raw", ref],
+                  capture_output=True, text=True,
+              )
+              if proc.returncode != 0:
+                  return False
+              try:
+                  data = json.loads(proc.stdout)
+              except ValueError:
+                  return False
+              manifests = data.get("manifests")
+              if isinstance(manifests, list):
+                  found = {
+                      f"{p.get('os')}/{p.get('architecture')}"
+                      for m in manifests
+                      if isinstance(m, dict)
+                      for p in [m.get("platform") or {}]
+                      if p.get("os") and p.get("architecture") and p.get("os") != "unknown"
+                  }
+                  print(f">>> {ref} index platforms: {sorted(found)}")
+                  return required.issubset(found)
+              if multi_arch:
+                  print(f">>> {ref} is single-arch manifest, multi-arch required.")
+                  return False
+              vproc = subprocess.run(
+                  ["docker", "manifest", "inspect", "-v", ref],
+                  capture_output=True, text=True,
+              )
+              if vproc.returncode == 0:
+                  try:
+                      vdata = json.loads(vproc.stdout)
+                      entries = vdata if isinstance(vdata, list) else [vdata]
+                      found = {
+                          f"{p.get('os')}/{p.get('architecture')}"
+                          for e in entries if isinstance(e, dict)
+                          for p in [(e.get("Descriptor") or {}).get("platform") or {}]
+                          if p.get("os") and p.get("architecture")
+                      }
+                      print(f">>> {ref} single-arch platforms: {sorted(found)}")
+                      return required.issubset(found)
+                  except ValueError:
+                      pass
+              return False
+
+          need_build = False
+          selected_tag = hash_tag
+          push_tags = f"{hash_tag},{stable_tag},{latest_tag}"
+
+          if multi_arch:
+              if has_platforms(hash_tag) and has_platforms(stable_tag):
+                  print(f">>> Multi-arch base image {hash_tag} is up to date. Skipping base build.")
+              else:
+                  print(f">>> Multi-arch base image {hash_tag} missing or incomplete. Will build base image first.")
+                  need_build = True
+          else:
+              # Feature-ветки никогда не перезаписывают общие теги :3.11/:latest одноплатформенным образом.
+              if has_platforms(hash_tag):
+                  print(f">>> Using matching base image {hash_tag}.")
+              elif has_platforms(stable_tag):
+                  selected_tag = stable_tag
+                  print(f">>> Using shared base image {stable_tag} (branch deps installed in Dockerfile).")
+              elif has_platforms(feature_tag):
+                  selected_tag = feature_tag
+                  print(f">>> Using feature bootstrap base image {feature_tag}.")
+              else:
+                  selected_tag = feature_tag
+                  push_tags = feature_tag
+                  need_build = True
+                  print(f">>> No amd64 base image found. Bootstrapping {feature_tag}.")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"base_tag={selected_tag}\n")
+              out.write(f"push_tags={push_tags}\n")
+              out.write(f"cache_tag={cache_tag}\n")
+              out.write(f"need_base_build={'true' if need_build else 'false'}\n")
+          PY
+
+      - name: Build and push Base Image
+        if: steps.base.outputs.need_base_build == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.base
+          platforms: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+          push: true
+          tags: ${{ steps.base.outputs.push_tags }}
+          cache-from: |
+            type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-base:buildcache-feature
+            type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-base:buildcache
+            type=gha
+          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-base:${{ steps.base.outputs.cache_tag }},mode=max
+
       - name: Build local image for smoke test
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: .
           load: true
           tags: aliasarr-smoke:test
           build-args: |
+            BASE_IMAGE=${{ steps.base.outputs.base_tag }}
             COMMIT_HASH=${{ github.sha }}
-          cache-from: type=gha
+          cache-from: |
+            type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-feature
+            type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache
+            type=gha
 
       - name: Run container smoke test
         run: |
-          docker run -d --name smoke-test -p 8989:8989 aliasarr-smoke:test
+          docker volume create smoke-cfg >/dev/null
+          cleanup() {
+            docker rm -f smoke-test >/dev/null 2>&1 || true
+            docker volume rm -f smoke-cfg >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker run -d --name smoke-test \
+            -e PUID=1000 -e PGID=1000 \
+            -v smoke-cfg:/config \
+            -p 8989:8989 \
+            aliasarr-smoke:test
+
+          READY=false
           for i in {1..30}; do
-            if curl -fsS http://127.0.0.1:8989/api/v1/health > /dev/null 2>&1; then
-              echo ">>> Container health check passed successfully!"
-              docker logs smoke-test
-              docker rm -f smoke-test
-              exit 0
+            if curl -fsS http://127.0.0.1:8989/api/v1/health | grep -q '"ok"'; then
+              READY=true
+              break
             fi
             sleep 1
           done
-          echo ">>> ERROR: Container health check failed to respond after 30s!"
-          docker logs smoke-test
-          docker rm -f smoke-test
-          exit 1
 
-      - name: Build and push Multi-Arch Docker image
-        uses: docker/build-push-action@v5
+          if [ "$READY" != "true" ]; then
+            echo ">>> ERROR: Container health check failed to respond after 30s!"
+            docker logs smoke-test
+            exit 1
+          fi
+
+          curl -fsS -o /dev/null http://127.0.0.1:8989/
+          curl -fsS -o /dev/null http://127.0.0.1:8989/wiki
+          curl -fsS -o /dev/null http://127.0.0.1:8989/api/docs
+          docker exec -i smoke-test sh <<'EOF'
+            set -e
+            test -f /config/aliasarr.db
+            test "$(stat -c '%u:%g' /config/aliasarr.db)" = "1000:1000"
+            mkvmerge --version >/dev/null
+            ffmpeg -version >/dev/null
+            python3 -c 'import sqlite3; v = sqlite3.sqlite_version; print("SQLite:", v); assert v.startswith("3.53"), v'
+          EOF
+          echo ">>> Container smoke test passed successfully!"
+          docker logs smoke-test | tail -n 30
+
+      - name: Scan container image for vulnerabilities (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: aliasarr-smoke:test
+          format: table
+          output: trivy-report.txt
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          exit-code: "0"
+
+      - name: Publish Trivy report and cleanup smoke image
+        if: always()
+        run: |
+          if [ -f trivy-report.txt ]; then
+            cat trivy-report.txt
+            {
+              echo "### Trivy Container Scan (CRITICAL / HIGH, fixable)"
+              echo '```text'
+              head -n 200 trivy-report.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            rm -f trivy-report.txt
+          fi
+          docker image rm -f aliasarr-smoke:test >/dev/null 2>&1 || true
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          platforms: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
+            BASE_IMAGE=${{ steps.base.outputs.base_tag }}
             COMMIT_HASH=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: |
+            type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-feature
+            type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache
+            type=gha
+          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.base.outputs.cache_tag }},mode=max

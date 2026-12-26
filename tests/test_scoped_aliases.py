@@ -222,6 +222,101 @@ class TestScopedAliasesPure(unittest.TestCase):
         )
         self.assertTrue(_is_part_2_alias(part2_alias))
 
+    def test_ona_split_pure_matching_and_priority(self):
+        """Pure test for ONA alias candidate matching and file prioritization."""
+        from app.services.matcher import best_alias_match, _is_ona_alias
+
+        ona_cand = AliasCandidate(
+            alias_id=10,
+            text="Yingdu Chapter",
+            language="ru",
+            priority=5,
+            season_number=3,
+            episode_start=1,
+            episode_end=6,
+            episode_offset=0,
+            part_type="ona",
+            target_number=0,
+        )
+        self.assertTrue(_is_ona_alias(ona_cand))
+
+        matched, score = best_alias_match("Yingdu Chapter [ONA] [1-6 из 6]", [ona_cand])
+        self.assertIsNotNone(matched)
+        self.assertEqual(matched.text, "Yingdu Chapter")
+        self.assertEqual(matched.season_number, 3)
+        self.assertEqual(matched.target_number, 0)
+
+        wanted_eps = [
+            SimpleNamespace(id=1, season_number=3, episode_number=1, absolute_number=None, title="Ep 1")
+        ]
+        matched_eps = []
+        prio = evaluate_torrent_file_priority(
+            file_name="[Sub] Yingdu Chapter [ONA] - 01.mkv",
+            file_index=0,
+            target_episodes=wanted_eps,
+            content_type="anime",
+            scoped_season=3,
+            target_number=0,
+            out_matched_episodes=matched_eps,
+        )
+        self.assertEqual(prio, 1)
+        self.assertEqual(len(matched_eps), 1)
+        self.assertEqual(matched_eps[0].season_number, 3)
+        self.assertEqual(matched_eps[0].episode_number, 1)
+
+        # Test DecisionEngine logic with mock DB and precomputed match
+        from unittest.mock import MagicMock
+        from app.services.decision_engine import DecisionEngine
+
+        show = SimpleNamespace(id=1, title="Агенты времени", content_type="anime", year=2021, quality_profile_id=None, episodes=[])
+        mock_db = MagicMock()
+        mock_db.query.return_value.filter.return_value.first.return_value = None
+        mock_db.query.return_value.filter.return_value.all.return_value = []
+        mock_db.query.return_value.all.return_value = []
+
+        m_res = match_release("Yingdu Chapter [ONA] [1-6 из 6]", show_id=1, aliases=[ona_cand], content_type="anime")
+        decision = DecisionEngine.evaluate_release(
+            db=mock_db,
+            title="Yingdu Chapter [ONA] [1-6 из 6]",
+            show=show,
+            episodes=wanted_eps,
+            seeders=10,
+            precomputed_match=m_res,
+        )
+        self.assertTrue(decision.approved, f"Decision rejected: {decision.rejections}")
+
+    def test_postprocess_season_sp_folder_resolution(self):
+        """Test that files in a folder named 'S01 SP' are correctly identified as Season 1 regular episodes, while fractional .5 files are specials."""
+        import os
+        from app.services.parser import parse_episode, detect_season_label, ReleaseKind
+
+        dl_files = [
+            ("[Moozzi2] Shiguang Dailiren [BDRip 1080p x265 FLAC]/Shiguang Dailiren [S01 SP 2021]/[Moozzi2] Shiguang Dailiren 01 [BDRip 1080p x265 FLAC].mkv", 1, [1]),
+            ("[Moozzi2] Shiguang Dailiren [BDRip 1080p x265 FLAC]/Shiguang Dailiren [S01 SP 2021]/[Moozzi2] Shiguang Dailiren 02 [BDRip 1080p x265 FLAC].mkv", 1, [2]),
+            ("[Moozzi2] Shiguang Dailiren [BDRip 1080p x265 FLAC]/Shiguang Dailiren [S01 SP 2021]/[Moozzi2] Shiguang Dailiren 5.5 [BDRip 1080p x265 FLAC].mkv", 0, [1]),
+            ("[Moozzi2] Shiguang Dailiren [BDRip 1080p x265 FLAC]/Shiguang Dailiren [S01 SP 2021]/[Moozzi2] Shiguang Dailiren 11 [BDRip 1080p x265 FLAC].mkv", 1, [11]),
+            ("[Moozzi2] Shiguang Dailiren [BDRip 1080p x265 FLAC]/Shiguang Dailiren II [S02 2023]/[Moozzi2] Shiguang Dailiren II 01 [BDRip 1080p x265 FLAC].mkv", 2, [1]),
+        ]
+
+        download_path = "/data/DL/[Moozzi2] Shiguang Dailiren [BDRip 1080p x265 FLAC]"
+
+        for f_path, exp_season, exp_eps in dl_files:
+            filename = os.path.basename(f_path)
+            parent_dir = os.path.basename(os.path.dirname(f_path))
+            parsed = parse_episode(filename)
+            if parsed.kind in (ReleaseKind.EPISODE, ReleaseKind.ABSOLUTE) and parsed.episodes and parsed.season is None:
+                if parent_dir and parent_dir != os.path.basename(download_path):
+                    dir_s = detect_season_label(parent_dir)
+                    if dir_s.get("type") == "numbered":
+                        parsed.season = dir_s["season"]
+                    else:
+                        dir_parsed = parse_episode(parent_dir)
+                        if dir_parsed and dir_parsed.season is not None and not (dir_parsed.seasons and len(dir_parsed.seasons) > 1):
+                            parsed.season = dir_parsed.season
+
+            self.assertEqual(parsed.season, exp_season, f"File {filename} should be season {exp_season}")
+            self.assertEqual(parsed.episodes, exp_eps, f"File {filename} should be episodes {exp_eps}")
+
 
 @unittest.skipUnless(HAS_DB, "Requires sqlalchemy, fastapi, and pydantic")
 class TestScopedAliasesDB(unittest.TestCase):
@@ -434,6 +529,104 @@ class TestScopedAliasesDB(unittest.TestCase):
         remaining = self.db.query(Blocklist).filter(Blocklist.show_id == show.id).all()
         self.assertEqual(len(remaining), 1)
         self.assertEqual(remaining[0].reason, "Плохое качество перевода")
+
+    def test_season_split_ona_crud_matcher_and_priority(self):
+        """Проверка работы ONA (сезон 0) в Season Splitter: сохранение target_number=0, авто-алиасы, матчинг и приоритет файлов."""
+        from app.schemas import SeasonSplitCreate, SeasonSplitPartCreate
+        from app.api.shows import create_season_split
+        from app.services.matcher import build_alias_candidates, best_alias_match
+        from app.services.auto_search import evaluate_torrent_file_priority
+
+        show = Show(title="Агенты времени", content_type="anime")
+        self.db.add(show)
+        self.db.flush()
+
+        alias = Alias(show_id=show.id, text="Shiguang Dailiren")
+        self.db.add(alias)
+        self.db.flush()
+
+        # Создаем эпизоды 3-го сезона (1-6)
+        s3_eps = []
+        for ep_i in range(1, 7):
+            ep = Episode(
+                show_id=show.id,
+                season_number=3,
+                episode_number=ep_i,
+                status=EpisodeStatus.WANTED,
+            )
+            self.db.add(ep)
+            s3_eps.append(ep)
+        self.db.commit()
+
+        # Создаем разделитель для Сезона 3 с ONA (target_number=0, part_type="ona")
+        split_payload = SeasonSplitCreate(
+            name="Сезон 3 (ONA)",
+            season_number=3,
+            parts=[
+                SeasonSplitPartCreate(
+                    part_type="ona",
+                    target_number=0,
+                    episode_start=1,
+                    episode_end=6,
+                    episode_offset=0,
+                    aliases="Yingdu Chapter, Bridon Arc",
+                )
+            ]
+        )
+
+        split_out = create_season_split(show.id, split_payload, db=self.db, current_user=self.user)
+        self.assertEqual(split_out.parts[0].target_number, 0)
+        self.assertEqual(split_out.parts[0].part_type, "ona")
+
+        # 1. Проверяем авто-алиасы
+        candidates = build_alias_candidates(show, db=self.db)
+        c_texts = [c.text for c in candidates]
+        self.assertIn("Yingdu Chapter", c_texts)
+        self.assertIn("Bridon Arc", c_texts)
+        self.assertIn("Агенты времени ONA", c_texts)
+        self.assertIn("Агенты времени [ONA]", c_texts)
+
+        ona_cand = next(c for c in candidates if c.text == "Yingdu Chapter")
+        self.assertEqual(ona_cand.target_number, 0)
+        self.assertEqual(ona_cand.part_type, "ona")
+        self.assertEqual(ona_cand.season_number, 3)
+
+        # 2. Проверяем матчинг релиза с [ONA]
+        matched, score = best_alias_match("Yingdu Chapter [ONA] [1-6 из 6]", candidates)
+        self.assertIsNotNone(matched)
+        self.assertEqual(matched.text, "Yingdu Chapter")
+        self.assertEqual(matched.season_number, 3)
+        self.assertEqual(matched.target_number, 0)
+
+        # 3. Проверяем DecisionEngine для Сезона 3
+        decision = DecisionEngine.evaluate_release(
+            self.db,
+            "Yingdu Chapter [ONA] [1-6 из 6]",
+            show=show,
+            episodes=[s3_eps[0]],
+            seeders=10,
+        )
+        self.assertTrue(decision.approved, f"Decision rejected: {decision.rejections}")
+
+        # 4. Проверяем приоритет файлов торрента с ONA внутри имени файла
+        matched_eps = []
+        prio = evaluate_torrent_file_priority(
+            file_name="[Sub] Yingdu Chapter [ONA] - 01.mkv",
+            file_index=0,
+            target_episodes=s3_eps,
+            content_type="anime",
+            ova_mode="auto",
+            torrent_name="Yingdu Chapter [ONA] [1-6 из 6]",
+            all_show_episodes=s3_eps,
+            out_matched_episodes=matched_eps,
+            alias_offset=0,
+            scoped_season=3,
+            target_number=0,
+        )
+        self.assertEqual(prio, 1)
+        self.assertEqual(len(matched_eps), 1)
+        self.assertEqual(matched_eps[0].season_number, 3)
+        self.assertEqual(matched_eps[0].episode_number, 1)
 
 
 if __name__ == "__main__":

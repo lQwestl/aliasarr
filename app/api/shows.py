@@ -73,6 +73,8 @@ from app.services.postprocess import (
     natural_sort_key,
     render_episode_template,
     render_movie_template,
+    safe_render_episode_stem,
+    safe_render_movie_stem,
     render_season_folder_template,
     sanitize_filename,
 )
@@ -230,9 +232,16 @@ def _attach_computed_fields(db: Session, shows: list[Show]) -> list[ShowOut]:
         item.collection_title = show.collection.title if getattr(show, "collection", None) else None
         item.collection_backdrop_url = show.collection.backdrop_url if (getattr(show, "collection", None) and show.collection.backdrop_url) else None
 
-        from app.services.cover_service import attach_version_to_cover_url
+        from app.services.cover_service import attach_version_to_cover_url, get_show_poster_path
         ts_obj = getattr(show, "last_metadata_refresh_at", None) or getattr(show, "created_at", None)
-        item.poster_url = attach_version_to_cover_url(item.poster_url, ts_obj)
+        has_local = os.path.isfile(get_show_poster_path(show.id))
+        poster_src = getattr(show, "poster_source_url", None)
+        if has_local:
+            item.poster_url = attach_version_to_cover_url(f"/api/v1/shows/{show.id}/poster", ts_obj)
+        elif (item.poster_url and str(item.poster_url).strip().startswith(("http://", "https://"))) or (poster_src and str(poster_src).strip().startswith(("http://", "https://"))):
+            item.poster_url = attach_version_to_cover_url(f"/api/v1/shows/{show.id}/poster", ts_obj)
+        else:
+            item.poster_url = None
         if item.collection_backdrop_url:
             c_obj = getattr(show, "collection", None)
             c_ts = getattr(c_obj, "last_metadata_refresh_at", None) or getattr(c_obj, "created_at", None) if c_obj else None
@@ -1233,7 +1242,7 @@ def create_season_split(
         part = SeasonSplitPart(
             split_id=split.id,
             part_type=p.part_type or "season",
-            target_number=p.target_number or 1,
+            target_number=p.target_number if p.target_number is not None else 1,
             episode_start=p.episode_start or 1,
             episode_end=p.episode_end or 1,
             episode_offset=p.episode_offset if p.episode_offset is not None else 0,
@@ -1274,7 +1283,7 @@ def update_season_split(
         for p in payload.parts:
             part = SeasonSplitPart(
                 part_type=p.part_type or "season",
-                target_number=p.target_number or 1,
+                target_number=p.target_number if p.target_number is not None else 1,
                 episode_start=p.episode_start or 1,
                 episode_end=p.episode_end or 1,
                 episode_offset=p.episode_offset if p.episode_offset is not None else 0,
@@ -2514,15 +2523,18 @@ def execute_manual_import(
             quality = item.quality or parse_quality(os.path.basename(item.file_path)).name
 
             ext = os.path.splitext(item.file_path)[1]
+            aliases = [a.text for a in getattr(show, "aliases", []) or [] if getattr(a, "text", None)]
             if show.content_type == "movie":
-                target_stem = render_movie_template(
+                target_stem = safe_render_movie_stem(
                     rename_template,
                     show_title=show.title,
                     year=show.year,
                     quality=quality,
+                    ext=ext,
+                    aliases=aliases,
                 )
             else:
-                target_stem = render_episode_template(
+                target_stem = safe_render_episode_stem(
                     rename_template,
                     show_title=getattr(show, "title", "") or "",
                     season=getattr(episode, "season_number", 1),
@@ -2531,6 +2543,8 @@ def execute_manual_import(
                     absolute=getattr(episode, "absolute_number", None) or getattr(episode, "episode_number", 1),
                     quality=quality,
                     year=getattr(show, "year", None),
+                    ext=ext,
+                    aliases=aliases,
                 )
             dest_video_path = os.path.join(target_dir, target_stem + ext)
             dest_abs = os.path.abspath(dest_video_path)
@@ -3063,15 +3077,18 @@ def execute_global_manual_import(
 
             quality = item.quality or parse_quality(os.path.basename(item.file_path)).name
             ext = os.path.splitext(item.file_path)[1]
+            aliases = [a.text for a in getattr(show, "aliases", []) or [] if getattr(a, "text", None)]
             if show.content_type == "movie":
-                target_stem = render_movie_template(
+                target_stem = safe_render_movie_stem(
                     rename_template,
                     show_title=show.title,
                     year=show.year,
                     quality=quality,
+                    ext=ext,
+                    aliases=aliases,
                 )
             else:
-                target_stem = render_episode_template(
+                target_stem = safe_render_episode_stem(
                     rename_template,
                     show_title=getattr(show, "title", "") or "",
                     season=getattr(episode, "season_number", 1),
@@ -3080,6 +3097,8 @@ def execute_global_manual_import(
                     absolute=getattr(episode, "absolute_number", None) or getattr(episode, "episode_number", 1),
                     quality=quality,
                     year=getattr(show, "year", None),
+                    ext=ext,
+                    aliases=aliases,
                 )
             dest_video_path = os.path.join(target_dir, target_stem + ext)
             dest_abs = os.path.abspath(dest_video_path)
@@ -3391,7 +3410,7 @@ async def refresh_show_cover(
     if not show:
         raise HTTPException(404, "Карточка не найдена")
 
-    is_movie = show.content_type == "movie" or show.category == "movies"
+    is_movie = getattr(show, "content_type", None) == "movie" or getattr(show, "category", None) == "movies"
     poster_url, source_name = await resolve_show_cover(show, db=db)
 
     if not poster_url:
@@ -3399,9 +3418,10 @@ async def refresh_show_cover(
         raise HTTPException(404, f"Постер не найден в источниках метаданных ({target_service})")
 
     show.poster_source_url = poster_url
-    from app.services.cover_service import download_and_store_show_cover
+    from app.services.cover_service import download_and_store_show_cover, attach_version_to_cover_url
     local_url = await download_and_store_show_cover(show.id, poster_url)
     show.poster_url = local_url or poster_url
+    show.last_metadata_refresh_at = dt.datetime.utcnow()
     db.commit()
     db.refresh(show)
 
@@ -3415,7 +3435,7 @@ async def refresh_show_cover(
 
     return {
         "success": True,
-        "poster_url": show.poster_url,
+        "poster_url": attach_version_to_cover_url(show.poster_url, show.last_metadata_refresh_at),
         "source_name": source_name or ("Radarr SkyHook" if is_movie else "Sonarr SkyHook"),
     }
 
@@ -3440,13 +3460,29 @@ async def get_show_poster(
                 show = db.get(Show, show_id)
                 if show:
                     src_url = getattr(show, "poster_source_url", None) or show.poster_url
+                    saved_loc = None
                     if src_url and not str(src_url).startswith(f"/api/v1/shows/{show_id}/poster"):
-                        await download_and_store_show_cover(show_id, str(src_url))
-        except Exception:
-            pass
+                        saved_loc = await download_and_store_show_cover(show_id, str(src_url))
+                    if not saved_loc and not os.path.isfile(poster_path):
+                        from app.services.metadata import resolve_show_cover
+                        res_url, _ = await resolve_show_cover(show, db=db)
+                        if res_url:
+                            saved_loc = await download_and_store_show_cover(show_id, res_url)
+                            src_url = res_url
+                    if saved_loc:
+                        show.poster_url = saved_loc
+                        if src_url and str(src_url).startswith(("http://", "https://")):
+                            show.poster_source_url = str(src_url)
+                        db.commit()
+        except Exception as exc:
+            logger.debug("Автоматическая подгрузка постера для тайтла %s: %s", show_id, exc)
 
     if not os.path.isfile(poster_path):
-        raise HTTPException(404, "Обложка не найдена")
+        raise HTTPException(
+            status_code=404,
+            detail="Обложка не найдена",
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
 
     etag = get_cover_etag(poster_path)
     if_none_match = request.headers.get("if-none-match")
@@ -3488,6 +3524,7 @@ async def upload_show_cover(
         raise HTTPException(400, "Загруженный файл не является изображением")
     show.last_metadata_refresh_at = dt.datetime.utcnow()
     show.poster_url = local_url
+    show.poster_source_url = "custom"
     db.commit()
     db.refresh(show)
 

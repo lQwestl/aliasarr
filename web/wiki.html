@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru" data-theme="dark" data-design="classic">
+<html lang="ru" data-theme="slate" data-design="modern">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -8,16 +8,22 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/ui/static/css/style.css?v=20260913-13">
+<link rel="stylesheet" href="/ui/static/css/style.css?v=20260918-1">
 <script>
   (function () {
     try {
-      var theme = localStorage.getItem("vbeacon_theme") || "dark";
+      var rawTheme = localStorage.getItem("vbeacon_theme") || "slate";
+      var themeMap = { dark: "slate", obsidian: "oled", dracula: "indigo", light: "paper" };
+      var theme = themeMap[rawTheme] || rawTheme || "slate";
+      var rawDesign = localStorage.getItem("aliasarr_design") || "modern";
+      if (rawDesign === "classic" || rawDesign === "vanguard" || (rawDesign !== "modern" && rawDesign !== "servarr" && rawDesign !== "studio")) {
+        rawDesign = "modern";
+      }
+      var design = rawDesign;
       // Дизайн Servarr Classic основного интерфейса — нейтральная светлая палитра
-      if ((localStorage.getItem("aliasarr_design") || "classic") === "servarr") theme = "light";
+      if (design === "servarr") theme = "paper";
       document.documentElement.setAttribute("data-theme", theme);
       document.documentElement.setAttribute("data-glass", localStorage.getItem("aliasarr_glass") || "off");
-      var design = localStorage.getItem("aliasarr_design") || "classic";
       document.documentElement.setAttribute("data-design", design);
       var scrollbar = localStorage.getItem("aliasarr_scrollbar") || "autohide";
       document.documentElement.setAttribute("data-scrollbar", scrollbar);
@@ -27,12 +33,13 @@
       document.title = lang === "en" ? "Wiki & Documentation — Aliasarr" : "Wiki & Документация — Aliasarr";
 
       var themeColors = {
-        dark: { bg: "%230f1048", shadow: "%232a197c", fg: "%236838f7" },
-        obsidian: { bg: "%23032015", shadow: "%23064e3b", fg: "%2300F5D4" },
-        dracula: { bg: "%2321222c", shadow: "%2344475a", fg: "%23bd93f9" },
-        light: { bg: "%23e0e7ff", shadow: "%23a5b4fc", fg: "%234f46e5" }
+        slate:  { bg: "%230f172a", shadow: "%231e3a5f", fg: "%2338bdf8" },
+        oled:   { bg: "%2308090a", shadow: "%2327272a", fg: "%23f8fafc" },
+        indigo: { bg: "%230f1048", shadow: "%232a197c", fg: "%23818cf8" },
+        pine:   { bg: "%2306281c", shadow: "%23065f46", fg: "%2334d399" },
+        paper:  { bg: "%23e0e7ff", shadow: "%23a5b4fc", fg: "%232563eb" }
       };
-      var c = themeColors[theme] || themeColors.dark;
+      var c = themeColors[theme] || themeColors.slate;
       var iconEl = document.querySelector("link[rel~='icon']");
       if (iconEl) {
         iconEl.href = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='17' fill='" + c.bg + "'/%3E%3Cpath d='M32 14L43 36' stroke='" + c.shadow + "' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M15 49L32 14' stroke='" + c.fg + "' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M21 36H43L49 49' stroke='" + c.fg + "' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E";
@@ -50,36 +57,47 @@
     --font-display: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     --font-body: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     --font-mono: 'JetBrains Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    --brand-icon-bg: #0f1048;
-    --brand-icon-bg-border: rgba(108, 62, 248, 0.35);
-    --brand-icon-fg: #6c3ef8;
-    --brand-icon-shadow: #2a197c;
-    --brand-name-color: #7b4dfc;
-    --brand-name-glow: rgba(108, 62, 248, 0.28);
+    --brand-icon-bg: #0f172a;
+    --brand-icon-bg-border: rgba(56, 189, 248, 0.35);
+    --brand-icon-fg: #38bdf8;
+    --brand-icon-shadow: #1e3a5f;
+    --brand-name-color: #38bdf8;
+    --brand-name-glow: rgba(56, 189, 248, 0.22);
   }
+  [data-theme="oled"],
   [data-theme="obsidian"] {
-    --brand-icon-bg: #032015;
-    --brand-icon-bg-border: rgba(0, 245, 212, 0.35);
-    --brand-icon-fg: #00F5D4;
-    --brand-icon-shadow: #064e3b;
-    --brand-name-color: #00F5D4;
-    --brand-name-glow: rgba(0, 245, 212, 0.3);
+    --brand-icon-bg: #0c0d0e;
+    --brand-icon-bg-border: rgba(255, 255, 255, 0.22);
+    --brand-icon-fg: #f8fafc;
+    --brand-icon-shadow: #3f3f46;
+    --brand-name-color: #f8fafc;
+    --brand-name-glow: rgba(248, 250, 252, 0.18);
   }
+  [data-theme="indigo"],
   [data-theme="dracula"] {
-    --brand-icon-bg: #21222c;
-    --brand-icon-bg-border: rgba(189, 147, 249, 0.35);
-    --brand-icon-fg: #bd93f9;
-    --brand-icon-shadow: #44475a;
-    --brand-name-color: #bd93f9;
-    --brand-name-glow: rgba(189, 147, 249, 0.25);
+    --brand-icon-bg: #0f1048;
+    --brand-icon-bg-border: rgba(129, 140, 248, 0.35);
+    --brand-icon-fg: #818cf8;
+    --brand-icon-shadow: #2a197c;
+    --brand-name-color: #818cf8;
+    --brand-name-glow: rgba(129, 140, 248, 0.25);
   }
+  [data-theme="pine"] {
+    --brand-icon-bg: #06281c;
+    --brand-icon-bg-border: rgba(52, 211, 153, 0.35);
+    --brand-icon-fg: #34d399;
+    --brand-icon-shadow: #065f46;
+    --brand-name-color: #34d399;
+    --brand-name-glow: rgba(52, 211, 153, 0.25);
+  }
+  [data-theme="paper"],
   [data-theme="light"] {
     --brand-icon-bg: #e0e7ff;
-    --brand-icon-bg-border: rgba(79, 70, 229, 0.25);
-    --brand-icon-fg: #4f46e5;
-    --brand-icon-shadow: #a5b4fc;
-    --brand-name-color: #4338ca;
-    --brand-name-glow: rgba(79, 70, 229, 0.15);
+    --brand-icon-bg-border: rgba(37, 99, 235, 0.25);
+    --brand-icon-fg: #2563eb;
+    --brand-icon-shadow: #93c5fd;
+    --brand-name-color: #1d4ed8;
+    --brand-name-glow: rgba(37, 99, 235, 0.15);
   }
   body {
     background-color: var(--bg);
@@ -338,7 +356,7 @@
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
   }
-  [data-theme="light"] .wiki-hero h1 {
+  :is([data-theme="paper"], [data-theme="light"]) .wiki-hero h1 {
     background: linear-gradient(135deg, #0f172a 40%, #4338ca 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
@@ -617,7 +635,7 @@
     border: 1px solid var(--border);
     background: rgba(0, 0, 0, 0.35);
   }
-  [data-theme="light"] .code-block-wrapper {
+  :is([data-theme="paper"], [data-theme="light"]) .code-block-wrapper {
     background: #f8fafc;
   }
   .code-block-header {
@@ -795,8 +813,8 @@
       <button class="wiki-action-btn" onclick="toggleWikiDesign()" title="Сменить стиль оформления / Switch Design" id="wiki-design-btn">
         <i data-lucide="layout-template"></i>
         <span id="wiki-design-label">
-          <span class="lang-ru" id="wiki-design-label-ru">Классика</span>
-          <span class="lang-en" id="wiki-design-label-en">Classic</span>
+          <span class="lang-ru" id="wiki-design-label-ru">Modern</span>
+          <span class="lang-en" id="wiki-design-label-en">Modern</span>
         </span>
       </button>
       <a href="/" class="wiki-action-btn" title="Вернуться в приложение / Open App">
@@ -1059,7 +1077,7 @@
               <li><span class="lang-ru"><strong>Единый комбайн:</strong> Фильмы + Сериалы + Аниме с общим движком решений (Decision Engine) и общим планировщиком.</span><span class="lang-en"><strong>All-in-one suite:</strong> Movies + TV + Anime unified in one high-performance service.</span></li>
               <li><span class="lang-ru"><strong>Математика Scoped Aliases &amp; Offset:</strong> точечная привязка алиасов к диапазону серий и сдвиг номеров на лету.</span><span class="lang-en"><strong>Scoped Aliases &amp; Offset math:</strong> pinpoint season/episode bounds and dynamic index offset.</span></li>
               <li><span class="lang-ru"><strong>Lossless Movie Merger:</strong> фоновое бесшовное объединение многодисковых фильмов (CD1 + CD2) без перекодирования.</span><span class="lang-en"><strong>Lossless Movie Merger:</strong> seamless background concatenation of multi-part films without re-encoding.</span></li>
-              <li><span class="lang-ru"><strong>Эстетика Vanguard Luxe / Neo-Glass:</strong> реактивный SPA-интерфейс на чистом Vanilla JS с нулевым временем сборки.</span><span class="lang-en"><strong>Vanguard Luxe / Neo-Glass UI:</strong> responsive Vanilla JS SPA architecture with 0 ms build overhead.</span></li>
+              <li><span class="lang-ru"><strong>Дизайн-системы и Студия дизайна v4.0:</strong> режимы <em>Aliasarr Modern</em>, <em>Servarr Classic</em> и <em>Custom Studio</em> с 5 темами, 4 каркасами и нулевым временем сборки.</span><span class="lang-en"><strong>Design Studio v4.0 &amp; 3 UI Systems:</strong> <em>Aliasarr Modern</em>, <em>Servarr Classic</em>, and <em>Custom Studio</em> with 5 themes, 4 shells, and 0 ms build overhead.</span></li>
             </ul>
           </div>
         </div>
@@ -1125,7 +1143,7 @@
                 <td><span class="table-badge-no"><i data-lucide="x" style="width:12px;height:12px;"></i> <span class="lang-ru">Не применимо</span><span class="lang-en">Not applicable</span></span></td>
               </tr>
               <tr>
-                <td><strong><span class="lang-ru">Разделитель сезонов (Split-Cour / Part 1, 2)</span><span class="lang-en">Split-Cour Visual Manager</span></strong></td>
+                <td><strong><span class="lang-ru">Разделитель сезона (Split-Cour / ONA / OVA)</span><span class="lang-en">Season Splitter (Split-Cour / ONA / OVA)</span></strong></td>
                 <td><span class="table-badge-yes"><i data-lucide="check" style="width:12px;height:12px;"></i> <span class="lang-ru">Нативный редактор</span><span class="lang-en">Native manager</span></span></td>
                 <td><span class="table-badge-no"><i data-lucide="x" style="width:12px;height:12px;"></i> <span class="lang-ru">Нет</span><span class="lang-en">No</span></span></td>
                 <td><span class="table-badge-no"><i data-lucide="x" style="width:12px;height:12px;"></i> <span class="lang-ru">Не применимо</span><span class="lang-en">Not applicable</span></span></td>
@@ -1237,11 +1255,9 @@
             <span>docker-compose.yml</span>
             <button class="btn-copy-code" onclick="copyCode(this)"><i data-lucide="copy" style="width:12px;height:12px;"></i> <span class="lang-ru">Скопировать</span><span class="lang-en">Copy</span></button>
           </div>
-          <pre><code>version: "3.8"
-
-services:
+          <pre><code>services:
   aliasarr:
-    image: ghcr.io/lqwestl/aliasarr:latest
+    image: ghcr.io/lqwestl/aliasarr:latest   # Multi-arch: linux/amd64, linux/arm64
     container_name: aliasarr
     restart: unless-stopped
     ports:
@@ -1532,6 +1548,14 @@ services:
           <div class="wiki-card">
             <div style="font-weight:700;color:var(--teal);margin-bottom:6px;"><span class="lang-ru">4. Атомарный хардлинк со сдвигом</span><span class="lang-en">4. Atomic Hardlink with Offset</span></div>
             <p style="font-size:13px;color:var(--text-muted);margin:0;"><span class="lang-ru">При импорте файл <code>02.mkv</code> получает смещение +13 и связывается в медиатеке как <code>Season 01/Space Dandy - S01E15.mkv</code>.</span><span class="lang-en">Upon import, file 02.mkv receives an offset of +13 and is atomically linked as Season 01/Space Dandy - S01E15.mkv.</span></p>
+          </div>
+        </div>
+
+        <div class="wiki-alert wiki-alert-info" style="margin-top:16px;">
+          <i data-lucide="split" class="wiki-alert-icon"></i>
+          <div>
+            <span class="lang-ru"><strong>Разделитель сезона (Season Splitter):</strong> Помимо ручных Scoped-алиасов, кнопка <em>«Разделитель сезона»</em> в карточке тайтла автоматически рассчитывает диапазоны и <code>+Offset</code> для частей типов <code>ТВ / Сезон</code>, <code>Часть (Part)</code>, <code>Кур (Cour)</code> и <code>ONA / OVA / Спешл</code> (отдельные арки и спецвыпуски <code>Season 0</code>).</span>
+            <span class="lang-en"><strong>Season Splitter:</strong> In addition to manual scoped aliases, the <em>"Season Splitter"</em> modal on the title card computes episode bounds and <code>+Offset</code> rules for <code>TV / Season</code>, <code>Part</code>, <code>Cour</code>, and <code>ONA / OVA / Special</code> parts (standalone story arcs and <code>Season 0</code> specials).</span>
           </div>
         </div>
       </div>
@@ -2301,12 +2325,16 @@ Occult Academy             Transmission    —       100%      pausedup
             </thead>
             <tbody>
               <tr>
-                <td><code>Admin</code></td>
-                <td><span class="lang-ru">Абсолютный доступ: управление пользователями, бэкапами, SSL-сертификатами, глобальными настройками системы.</span><span class="lang-en">Full root access: user management, database backups, SSL certificates, system settings.</span></td>
+                <td><code>Owner</code></td>
+                <td><span class="lang-ru">Владелец инстанса: неудаляемый суперадминистратор с высшим приоритетом и полным контролем.</span><span class="lang-en">Instance owner: non-deletable superadmin with highest precedence and full control.</span></td>
               </tr>
               <tr>
-                <td><code>Manager</code></td>
-                <td><span class="lang-ru">Управление медиатекой: настройка профилей качества, добавление индексаторов и клиентов загрузки.</span><span class="lang-en">Library manager: quality profiles, indexers, download client configuration.</span></td>
+                <td><code>Admin</code></td>
+                <td><span class="lang-ru">Абсолютный доступ: управление пользователями, бэкапами, SSL-сертификатами, глобальными настройками системы (все 23 права).</span><span class="lang-en">Full access: user management, database backups, SSL certificates, system settings (all 23 permissions).</span></td>
+              </tr>
+              <tr>
+                <td><code>Moderator</code></td>
+                <td><span class="lang-ru">Управление медиатекой: профили качества, индексаторы, клиенты загрузки, массовый импорт и аудит.</span><span class="lang-en">Library moderator: quality profiles, indexers, download clients, bulk import, and logs.</span></td>
               </tr>
               <tr>
                 <td><code>User</code></td>
@@ -2315,6 +2343,10 @@ Occult Academy             Transmission    —       100%      pausedup
               <tr>
                 <td><code>Viewer</code></td>
                 <td><span class="lang-ru">Режим просмотра: чтение медиатеки, просмотр календаря премьер и статусов серий без права модификации.</span><span class="lang-en">Read-only guest: browsing library, release calendar, and episode statuses.</span></td>
+              </tr>
+              <tr>
+                <td><code>Custom</code></td>
+                <td><span class="lang-ru">Настраиваемая роль: гибкий выбор произвольного набора из 23 гранулярных прав доступа.</span><span class="lang-en">Custom role: granular assignment of any subset from 23 permission flags.</span></td>
               </tr>
             </tbody>
           </table>
@@ -2367,12 +2399,12 @@ Occult Academy             Transmission    —       100%      pausedup
           <div class="wiki-subcard">
             <div class="wiki-subcard-title">
               <i data-lucide="key" style="width:16px;height:16px;color:#10b981;"></i>
-              <span class="lang-ru">Резервные коды (Recovery Codes)</span>
-              <span class="lang-en">Emergency Recovery Codes</span>
+              <span class="lang-ru">Политики и сброс 2FA</span>
+              <span class="lang-en">2FA Policies &amp; Recovery</span>
             </div>
             <p class="wiki-subcard-text">
-              <span class="lang-ru">При активации 2FA система генерирует 8 одноразовых резервных кодов для экстренного восстановления доступа при утрате смартфона.</span>
-              <span class="lang-en">Upon enabling 2FA, Aliasarr issues 8 single-use emergency recovery codes to restore account access if a mobile device is lost.</span>
+              <span class="lang-ru">Поддерживаются режимы <code>users_choice</code> и обязательный <code>enforce_all</code>. При утере устройства владелец или администратор может сбросить 2FA пользователю в разделе <strong>Настройки → Пользователи</strong>, либо восстановить доступ к учетной записи через CLI (<code>python -m app.cli reset-admin</code>).</span>
+              <span class="lang-en">Supports <code>users_choice</code> and mandatory <code>enforce_all</code> policies. If an authenticator device is lost, an Owner or Admin can reset 2FA under <strong>Settings → Users</strong>, or restore admin credentials via CLI (<code>python -m app.cli reset-admin</code>).</span>
             </p>
           </div>
         </div>
@@ -2494,8 +2526,8 @@ Occult Academy             Transmission    —       100%      pausedup
           <pre><code>curl -X POST "http://localhost:8989/api/v1/shows/42/aliases"   -H "X-Api-Key: YOUR_API_KEY"   -H "Content-Type: application/json"   -d '{
     "text": "Space Dandy TV-2",
     "season_number": 1,
-    "episode_from": 14,
-    "episode_to": 26,
+    "episode_start": 14,
+    "episode_end": 26,
     "episode_offset": 13
   }'</code></pre>
         </div>
@@ -2506,7 +2538,7 @@ Occult Academy             Transmission    —       100%      pausedup
             <span>Bash / cURL</span>
             <button class="btn-copy-code" onclick="copyCode(this)"><i data-lucide="copy" style="width:12px;height:12px;"></i> <span class="lang-ru">Скопировать</span><span class="lang-en">Copy</span></button>
           </div>
-          <pre><code>curl -X POST "http://localhost:8989/api/v1/wanted/search"   -H "X-Api-Key: YOUR_API_KEY"</code></pre>
+          <pre><code>curl -X POST "http://localhost:8989/api/v1/search/wanted"   -H "X-Api-Key: YOUR_API_KEY"</code></pre>
         </div>
       </div>
     </section>
@@ -2618,9 +2650,18 @@ Occult Academy             Transmission    —       100%      pausedup
   }
 
   // Theme switcher
+  var WIKI_THEME_MAP = { dark: 'slate', obsidian: 'oled', dracula: 'indigo', light: 'paper' };
+  function normalizeWikiTheme(t) {
+    return WIKI_THEME_MAP[t] || t || 'slate';
+  }
+  function normalizeWikiDesign(d) {
+    if (d === 'servarr' || d === 'studio' || d === 'modern') return d;
+    return 'modern';
+  }
+
   function cycleWikiTheme() {
-    var themes = ['dark', 'obsidian', 'dracula', 'light'];
-    var cur = document.documentElement.getAttribute('data-theme') || 'dark';
+    var themes = ['slate', 'oled', 'indigo', 'pine', 'paper'];
+    var cur = normalizeWikiTheme(document.documentElement.getAttribute('data-theme'));
     var idx = themes.indexOf(cur);
     var next = themes[(idx + 1) % themes.length];
     document.documentElement.setAttribute('data-theme', next);
@@ -2628,27 +2669,37 @@ Occult Academy             Transmission    —       100%      pausedup
 
     var iconEl = document.getElementById('wiki-theme-icon');
     if (iconEl) {
-      iconEl.setAttribute('data-lucide', next === 'light' ? 'sun' : 'moon');
+      iconEl.setAttribute('data-lucide', next === 'paper' ? 'sun' : 'moon');
     }
     refreshLucideIcons();
   }
 
   // Design switcher
   function toggleWikiDesign() {
-    var cur = document.documentElement.getAttribute('data-design') || 'classic';
-    var next = cur === 'classic' ? 'vanguard' : 'classic';
+    var designs = ['modern', 'servarr', 'studio'];
+    var cur = normalizeWikiDesign(document.documentElement.getAttribute('data-design'));
+    var next = designs[(designs.indexOf(cur) + 1) % designs.length];
     document.documentElement.setAttribute('data-design', next);
     localStorage.setItem('aliasarr_design', next);
+    var effectiveTheme = next === 'servarr'
+      ? 'paper'
+      : normalizeWikiTheme(localStorage.getItem('vbeacon_theme') || 'slate');
+    document.documentElement.setAttribute('data-theme', effectiveTheme);
+    var iconEl = document.getElementById('wiki-theme-icon');
+    if (iconEl) {
+      iconEl.setAttribute('data-lucide', effectiveTheme === 'paper' ? 'sun' : 'moon');
+    }
     var lang = document.body.getAttribute('data-lang') || 'ru';
     updateDesignLabel(lang);
+    refreshLucideIcons();
   }
 
   function updateDesignLabel(lang) {
-    var design = document.documentElement.getAttribute('data-design') || 'classic';
+    var design = normalizeWikiDesign(document.documentElement.getAttribute('data-design'));
     var label = document.getElementById('wiki-design-label');
     if (!label) return;
-    var ruText = design === 'vanguard' ? 'Авангард' : (design === 'servarr' ? 'Servarr' : 'Классика');
-    var enText = design === 'vanguard' ? 'Vanguard' : (design === 'servarr' ? 'Servarr' : 'Classic');
+    var ruText = design === 'studio' ? 'Студия' : (design === 'servarr' ? 'Servarr' : 'Modern');
+    var enText = design === 'studio' ? 'Studio' : (design === 'servarr' ? 'Servarr' : 'Modern');
     label.innerHTML = '<span class="lang-ru" id="wiki-design-label-ru">' + ruText + '</span><span class="lang-en" id="wiki-design-label-en">' + enText + '</span>';
   }
 
@@ -2742,6 +2793,11 @@ Occult Academy             Transmission    —       100%      pausedup
       searchInput.placeholder = savedLang === 'ru' ? 'Поиск по документации...' : 'Search documentation...';
     }
     updateDesignLabel(savedLang);
+    var curTheme = normalizeWikiTheme(document.documentElement.getAttribute('data-theme'));
+    var themeIcon = document.getElementById('wiki-theme-icon');
+    if (themeIcon) {
+      themeIcon.setAttribute('data-lucide', curTheme === 'paper' ? 'sun' : 'moon');
+    }
     refreshLucideIcons();
   });
 

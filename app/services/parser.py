@@ -64,10 +64,23 @@ _NOISE_PATTERNS = [
     r"\b\d+(?:\.\d+)?\s?(?:kbps|mbps|Mb|Gb|GB|MB)\b",
     r"\b\d{1,2}\s*[xхXХ]\s*(?:DUB|MVO|DVO|VO|AVO|LVO|Dub|Sub|Audio|голос(?:а|ов)?|озвучк(?:и|а)?|перевод(?:а|ов)?|дубляж(?:а)?|многоголос(?:ый|ых)?)\b",
     r"\b(?:aac|ac3|dts|flac|mp3)\b",
+    r"\b(?:5\.1|7\.1|2\.0)\b",
     r"\b(?:web-?dl|webrip|bdrip|hdtv|dvdrip|bluray|remux)\b",
 ]
 
 _NOISE_RE = re.compile("|".join(_NOISE_PATTERNS), re.IGNORECASE)
+
+# CRC32-хэши в квадратных скобках (типично для аниме-файлов: [9A3C2F10])
+_CRC32_RE = re.compile(r"\[[0-9a-fA-F]{8}\]")
+
+# Релиз-группы в квадратных скобках в начале строки ([Moozzi2], [Erai-raws], [SubsPlease] и т.д.)
+_LEADING_GROUP_RE = re.compile(r"^\s*\[([A-Za-z0-9_.\s-]+)\]\s*")
+
+# Дробные / половинчатые серии аниме (5.5, 12.5, 24.5 — спешлы/рекапы, сезон 0)
+_RE_FRACTIONAL_EP = re.compile(
+    r"(?:^|[\s_.\-\(\[/])(\d{1,3})\.5(?:v\d)?(?=$|[\s_.\-\(\]\)/])",
+    re.IGNORECASE,
+)
 
 # Года выпуска (2019-2025 и т.п.) — НЕ путать с диапазоном серий
 _YEAR_RANGE_RE = re.compile(r"\b(19|20)\d{2}\s*[-–]\s*(19|20)\d{2}\b")
@@ -75,9 +88,29 @@ _YEAR_RE = re.compile(r"\b(19|20)\d{2}\b")
 
 
 def normalize(name: str) -> str:
-    """Убирает технический шум (разрешения, кодеки, битрейты) перед парсингом."""
-    cleaned = _NOISE_RE.sub(" ", name)
-    cleaned = re.sub(r"[._]+", " ", cleaned)     # точки/подчёркивания -> пробелы
+    """Убирает технический шум (разрешения, кодеки, битрейты, релиз-группы) перед парсингом."""
+    # Очищаем контрольные суммы CRC32 в скобках ([9A3C2F10])
+    cleaned = _CRC32_RE.sub(" ", name)
+
+    # Отрезаем ведущий тег релиз-группы в квадратных скобках ([Moozzi2] и т.д.),
+    # если это не специальный префикс трекера (AniBelka) и не явный сезон/серия
+    while True:
+        m_grp = _LEADING_GROUP_RE.match(cleaned)
+        if m_grp:
+            tag = m_grp.group(1).lower().strip()
+            # Сохраняем префиксы AniBelka [mv], [rus], [uni], [sub], а также [S01], [01-12], [01 из 12]
+            if (
+                tag not in ("mv", "rus", "uni", "sub")
+                and not re.match(r"^(?:s\d+|\d+|tv\s*\d+|сезон\s*\d+)", tag)
+                and not re.search(r"\b(?:из|of|iz|\/|\|)\b|[-–~]\s*\d+", tag)
+            ):
+                cleaned = cleaned[m_grp.end():]
+                continue
+        break
+
+    cleaned = _NOISE_RE.sub(" ", cleaned)
+    # Заменяем точки и подчёркивания пробелами, но сохраняем точку в дробных номерах серий (5.5, 12.5)
+    cleaned = re.sub(r"(?<!\d)\.|\.(?!\d)|_+", " ", cleaned)
     cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
     return cleaned
 
@@ -307,7 +340,7 @@ _RE_SINGLE_IZ_N = re.compile(
 _RE_PLAIN_RANGE = re.compile(r"\b(\d{1,4})\s*[-–~]\s*(\d{1,4})\b")
 
 # Аниме absolute: "- 154", "- 05", "- 001", "- 00", "- 000", "- 05v2"
-_RE_DASH_ABSOLUTE = re.compile(r"[-–]\s?(\d{1,4})(?:v\d)?\b(?!\d)")
+_RE_DASH_ABSOLUTE = re.compile(r"[-–]\s?(\d{1,4})(?:v\d)?\b(?!\d|\.\d)")
 
 # Fallback: одинокое 1-4 значное число
 _RE_LONE_NUMBER = re.compile(r"(?<!\d)(\d{1,4})(?!\d)")
@@ -386,15 +419,23 @@ _RE_MULTI_SEASON_EP_RANGE = re.compile(
 # Комбинированные релизы TV + Special (например [E13+5 of 13+5], [13+5 из 13+5], [TV+Special] [E13+5 of 13+5], [TV] [E13 of 13] [Special] [E5 of 5])
 _RE_TV_MARKER = re.compile(r"\b(?:TV|ТВ)\b|\[(?:TV|ТВ)\]|\((?:TV|ТВ)\)", re.IGNORECASE)
 _RE_SP_MARKER = re.compile(
-    r"\b(?:Special|Specials|Спешл(?:ы)?|Спецвыпуск(?:и)?|SP|speciel)\b|\[(?:Special|Specials|Спешл(?:ы)?|SP|speciel|OVA|ONA|OAD)\]|\b(?:OVA|ONA|OAD)\b",
+    r"\b(?:Special|Specials|Спешл(?:ы)?|Спецвыпуск(?:и)?|SP|speciel)\b|\[(?:Special|Specials|Спешл(?:ы)?|SP|speciel|OVA|OAD)\]|\b(?:OVA|OAD)\b",
     re.IGNORECASE,
 )
 _RE_TV_SEGMENT_COUNT = re.compile(
-    r"(?:\[|\()?\s*(?:TV|ТВ)[\s\-_:]*(?:\]|\))?\s*\[?\s*(?:(?:ep|e|сери[ия]|эп)\.?\s*)?(?:(\d{1,4})\s*[-–~]\s*)?(\d{1,4})(?:\s*(?:из|of|iz|\/)\s*(\d{1,4}))?\s*\]?",
+    r"(?:"
+    r"\[?\s*(?:TV|ТВ)[\s\-_:]*\]?\s*\[?\s*(?:(?:ep|e|сери[ия]|эп)\.?\s*)?(?:(\d{1,4})\s*[-–~]\s*)(\d{1,4})(?:\s*(?:из|of|iz|\/)\s*(\d{1,4}))?\s*\]?"
+    r"|"
+    r"\[?\s*(?:TV|ТВ)[\s\-_:]*\]?\s*\[?\s*(?:(?:ep|e|сери[ия]|эп)\.?\s*)(\d{1,4})\s*(?:из|of|iz|\/)\s*(\d{1,4})\s*\]?"
+    r"|"
+    r"\[\s*(?:TV|ТВ)[\s\-_:]*\]\s*\[\s*(?:(?:ep|e|сери[ия]|эп)\.?\s*)(\d{1,4})\s*\]"
+    r"|"
+    r"\[\s*(?:TV|ТВ)\s+(?:(?:ep|e|сери[ия]|эп)\.?\s*)?(\d{1,4})\s*(?:\+|\])"
+    r")",
     re.IGNORECASE,
 )
 _RE_SP_SEGMENT_COUNT = re.compile(
-    r"(?:\[|\()?\s*(?:Special|Specials|Спешл(?:ы)?|Спецвыпуск(?:и)?|SP|speciel|OVA|ONA|OAD)[\s\-_:]*(?:\]|\))?\s*\[?\s*(?:(?:ep|e|сери[ия]|эп)\.?\s*)?(?:(\d{1,4})\s*[-–~]\s*)?(\d{1,4})(?:\s*(?:из|of|iz|\/)\s*(\d{1,4}))?\s*\]?",
+    r"(?:\[|\()?\s*(?:Special|Specials|Спешл(?:ы)?|Спецвыпуск(?:и)?|SP|speciel|OVA|OAD)[\s\-_:]*(?:\]|\))?\s*\[?\s*(?:(?:ep|e|сери[ия]|эп)\.?\s*)?(?:(\d{1,4})\s*[-–~]\s*)?(\d{1,4})(?:\s*(?:из|of|iz|\/)\s*(\d{1,4}))?\s*\]?",
     re.IGNORECASE,
 )
 _RE_TV_PLUS_SPECIAL_OF = re.compile(
@@ -475,20 +516,23 @@ def _extract_tv_plus_special(protected: str, raw: str) -> Optional[ParsedRelease
         m_tv_cnt = _RE_TV_SEGMENT_COUNT.search(protected)
         m_sp_cnt = _RE_SP_SEGMENT_COUNT.search(protected)
         if m_tv_cnt and m_sp_cnt:
-            tv_cnt = int(m_tv_cnt.group(3) or m_tv_cnt.group(2) or m_tv_cnt.group(1))
-            sp_cnt = int(m_sp_cnt.group(3) or m_sp_cnt.group(2) or m_sp_cnt.group(1))
-            if 1 <= tv_cnt <= 2000 and 1 <= sp_cnt <= 200:
-                tv_season = _extract_tv_season(protected)
-                return ParsedRelease(
-                    kind=ReleaseKind.EPISODE,
-                    season=tv_season,
-                    episodes=list(range(1, tv_cnt + 1)),
-                    is_range=True,
-                    has_specials=True,
-                    special_episodes=list(range(1, sp_cnt + 1)),
-                    raw=raw,
-                    matched_pattern="tv_and_special_markers",
-                )
+            tv_groups = [g for g in m_tv_cnt.groups() if g is not None]
+            sp_groups = [g for g in m_sp_cnt.groups() if g is not None]
+            if tv_groups and sp_groups:
+                tv_cnt = int(tv_groups[-1])
+                sp_cnt = int(sp_groups[-1])
+                if 1 <= tv_cnt <= 2000 and 1 <= sp_cnt <= 200:
+                    tv_season = _extract_tv_season(protected)
+                    return ParsedRelease(
+                        kind=ReleaseKind.EPISODE,
+                        season=tv_season,
+                        episodes=list(range(1, tv_cnt + 1)),
+                        is_range=True,
+                        has_specials=True,
+                        special_episodes=list(range(1, sp_cnt + 1)),
+                        raw=raw,
+                        matched_pattern="tv_and_special_markers",
+                    )
 
     return None
 
@@ -763,11 +807,17 @@ def _parse_episode_internal(release_name: str) -> ParsedRelease:
     # 1е3. Сезонный спешл без номера ("Season 2 SP", "2 sp.avi", "S01 Special")
     m_s_sp = _RE_SEASON_SP.search(protected)
     if m_s_sp:
-        s_num = next((int(g) for g in m_s_sp.groups() if g is not None), 1)
-        return ParsedRelease(
-            kind=ReleaseKind.EPISODE, season=0, episodes=[1],
-            raw=raw, matched_pattern=f"season_{s_num}_special",
-        )
+        # Убедимся, что после маркера SP нет конкретного номера серии (например, "S02 SP 03" или "[S01 SP] ... 01.mkv")
+        remainder = protected[m_s_sp.end():].strip()
+        rem_no_ext = re.sub(r"\.(?:mkv|mp4|avi|ts|mov|m4v|flv|wmv)$", "", remainder, flags=re.IGNORECASE).strip()
+        cleaned_rem = re.sub(r"\b(?:1080[pi]|720[pi]|2160[pi]|4k|x264|x265|h264|h265|hevc|avc|10bit|8bit|[12]\d{3})\b", "", rem_no_ext, flags=re.IGNORECASE)
+        has_ep_number = bool(re.search(r"(?:\[|\(|\b)(?:e|ep|сери[яи]|#|№)?\s*\d{1,4}(?:\s*[-–~]\s*\d{1,4})?(?:\]|\)|\b)", cleaned_rem, re.IGNORECASE))
+        if not has_ep_number:
+            s_num = next((int(g) for g in m_s_sp.groups() if g is not None), 1)
+            return ParsedRelease(
+                kind=ReleaseKind.EPISODE, season=0, episodes=[1],
+                raw=raw, matched_pattern=f"season_{s_num}_special",
+            )
 
     # 1ж. Префиксные сезоны с сериями: "2nd Season - 01", "2nd Season [01-12]", "2-й сезон - 02", "1st Season 05", "5 сезон / 0, 10, 19 серия"
     m_pref_list = _RE_PREFIX_SEASON_EP_LIST.search(protected)
@@ -1000,6 +1050,12 @@ def _parse_episode_internal(release_name: str) -> ParsedRelease:
                 kind=ReleaseKind.EPISODE, season=0, episodes=[int(m_dash.group(1))],
                 raw=raw, matched_pattern="ova_dash_ep",
             )
+        m_frac = _RE_FRACTIONAL_EP.search(protected)
+        if m_frac:
+            return ParsedRelease(
+                kind=ReleaseKind.EPISODE, season=0, episodes=[1],
+                raw=raw, matched_pattern="ova_fractional_special",
+            )
         m_lone = _RE_LONE_NUMBER.search(protected)
         if m_lone:
             return ParsedRelease(
@@ -1099,7 +1155,15 @@ def _parse_episode_internal(release_name: str) -> ParsedRelease:
                     is_range=True, raw=raw, matched_pattern="plain_range",
                 )
 
-    # 7. Аниме absolute: "- 154", "- 05", "- 001", "- 00", "- 000"
+    # 7. Дробные / половинчатые серии аниме (5.5, 12.5, 24.5 — спешлы/рекапы, сезон 0)
+    m_frac = _RE_FRACTIONAL_EP.search(protected)
+    if m_frac:
+        return ParsedRelease(
+            kind=ReleaseKind.EPISODE, season=0, episodes=[1],
+            raw=raw, matched_pattern="fractional_special",
+        )
+
+    # 7б. Аниме absolute: "- 154", "- 05", "- 001", "- 00", "- 000"
     m = _RE_DASH_ABSOLUTE.search(protected)
     if m:
         return ParsedRelease(

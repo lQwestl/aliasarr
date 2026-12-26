@@ -29,16 +29,28 @@ const QUALITY_OPTIONS = [
   "HDTV-2160p", "WEBRip-2160p", "WEBDL-2160p", "Bluray-2160p", "Remux-2160p",
 ];
 
-// ---------- ТЕМА (dark/obsidian/dracula/light) ----------
+// ---------- ТЕМА (slate/oled/indigo/pine/paper) ----------
+function normalizeTheme(theme) {
+  const legacyMap = {
+    dark: "slate",
+    obsidian: "oled",
+    dracula: "indigo",
+    light: "paper"
+  };
+  return legacyMap[theme] || theme || "slate";
+}
+
 function updateFavicon(theme) {
   const themeColors = {
-    dark: { bg: "%230f1048", shadow: "%232a197c", fg: "%236838f7" },
-    obsidian: { bg: "%23032015", shadow: "%23064e3b", fg: "%2300F5D4" },
-    dracula: { bg: "%2321222c", shadow: "%2344475a", fg: "%23bd93f9" },
-    light: { bg: "%23e0e7ff", shadow: "%23a5b4fc", fg: "%234f46e5" },
+    slate: { bg: "%230b0f17", shadow: "%23161b22", fg: "%2358a6ff" },
+    oled: { bg: "%23000000", shadow: "%23161616", fg: "%23e2e8f0" },
+    indigo: { bg: "%23070913", shadow: "%2313172e", fg: "%23818cf8" },
+    pine: { bg: "%23070e0a", shadow: "%23102318", fg: "%2334d399" },
+    paper: { bg: "%23ffffff", shadow: "%23e2e8f0", fg: "%232563eb" },
+    light: { bg: "%23ffffff", shadow: "%23e2e8f0", fg: "%232563eb" },
     servarr: { bg: "%233a3f51", shadow: "%23252833", fg: "%237b4dfc" }
   };
-  const c = themeColors[theme] || themeColors.dark;
+  const c = themeColors[theme] || themeColors.slate;
   const href = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='17' fill='" + c.bg + "'/%3E%3Cpath d='M32 14L43 36' stroke='" + c.shadow + "' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M15 49L32 14' stroke='" + c.fg + "' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M21 36H43L49 49' stroke='" + c.fg + "' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E";
   const oldLink = document.querySelector("link[rel~='icon']");
   const newLink = document.createElement("link");
@@ -51,35 +63,78 @@ function updateFavicon(theme) {
   document.head.appendChild(newLink);
 }
 
-// Выбранная пользователем цветовая тема (dark / obsidian / dracula / light).
-// В дизайне Servarr Classic на <html> фактически выставляется "light": у дизайна своя нейтральная
-// палитра (светлая рабочая область + графитовая навигация, как у Sonarr), а светлая база темы
-// переиспользует все адаптации компонентов под светлый фон.
-let USER_THEME = (function () { try { return localStorage.getItem("vbeacon_theme") || "dark"; } catch (e) { return "dark"; } })();
+// Выбранная пользователем цветовая тема (slate / oled / indigo / pine / paper).
+// В дизайне Servarr Classic на <html> фактически выставляется "paper": у дизайна своя нейтральная
+// палитра (светлая рабочая область + графитовая навигация, как у Sonarr).
+let USER_THEME = (function () {
+  try {
+    const raw = localStorage.getItem("vbeacon_theme") || "slate";
+    return normalizeTheme(raw);
+  } catch (e) {
+    return "slate";
+  }
+})();
 
 function isServarrDesign() {
   return document.documentElement.getAttribute("data-design") === "servarr";
 }
 
 function applyTheme(theme) {
-  const t = theme || "dark";
+  const t = normalizeTheme(theme);
   USER_THEME = t;
   try { localStorage.setItem("vbeacon_theme", t); } catch (e) {}
-  const effective = isServarrDesign() ? "light" : t;
+  const effective = isServarrDesign() ? "paper" : t;
   document.documentElement.setAttribute("data-theme", effective);
   updateFavicon(isServarrDesign() ? "servarr" : t);
+  const themeSelect = document.getElementById("setting-theme");
+  if (themeSelect && themeSelect.value !== t) {
+    themeSelect.value = t;
+  }
+  document.querySelectorAll(".studio-theme-choice-card").forEach(card => {
+    card.classList.toggle("active", card.dataset.themeChoice === t);
+  });
 }
 
-// ---------- ДИЗАЙН-СИСТЕМА (classic / vanguard / servarr) ----------
-const DESIGN_SYSTEMS = ["classic", "vanguard", "servarr"];
+// ---------- ДИЗАЙН-СИСТЕМА (modern / servarr / studio) ----------
+const DESIGN_SYSTEMS = ["modern", "servarr", "studio"];
 
 function applyDesign(design, isUserAction = false) {
-  const d = DESIGN_SYSTEMS.includes(design) ? design : "classic";
+  let d = design;
+  if (d === "classic" || d === "vanguard") d = "modern";
+  if (!DESIGN_SYSTEMS.includes(d)) d = "modern";
   document.documentElement.setAttribute("data-design", d);
   try { localStorage.setItem("aliasarr_design", d); } catch (e) {}
   const changed = document.documentElement.dataset.appliedDesign && document.documentElement.dataset.appliedDesign !== d;
   document.documentElement.dataset.appliedDesign = d;
-  applyTheme(USER_THEME);
+
+  // Изоляция: при переключении на Modern или Servarr полностью снимаем студийные атрибуты
+  if (d !== "studio") {
+    const root = document.documentElement;
+    root.removeAttribute("data-archetype");
+    root.removeAttribute("data-shell");
+    root.removeAttribute("data-container-width");
+    root.removeAttribute("data-density");
+    root.removeAttribute("data-poster-size");
+    root.removeAttribute("data-card-style");
+    root.removeAttribute("data-ui-font");
+    root.removeAttribute("data-mono-font");
+    root.removeAttribute("data-font-scale");
+    root.removeAttribute("data-badge-shape");
+    root.removeAttribute("data-badge-style");
+    root.removeAttribute("data-badge-font");
+    root.removeAttribute("data-badge-case");
+    root.removeAttribute("data-badge-color");
+    root.removeAttribute("data-bg-texture");
+    const styleEl = document.getElementById("aliasarr-custom-theme-vars");
+    if (styleEl) styleEl.textContent = "";
+    applyTheme(USER_THEME);
+  } else {
+    // В режиме Studio применяем активную конфигурацию Студии
+    if (typeof applyStudioLivePreview === "function") {
+      applyStudioLivePreview(false);
+    }
+  }
+
   updateDesignSettingsUI(d);
   servarrAdoptToolbars(d === "servarr");
   applySearchLayoutStyle();
@@ -93,18 +148,18 @@ function applyDesign(design, isUserAction = false) {
   }
   if (isUserAction) {
     const names = {
-      vanguard: CURRENT_LANG === "en" ? "Vanguard Luxe (Awwwards-Tier)" : "Авангард Luxe (Awwwards-Tier)",
+      modern: CURRENT_LANG === "en" ? "Aliasarr Modern (Default)" : "Aliasarr Modern (По умолчанию)",
       servarr: "Servarr Classic",
-      classic: CURRENT_LANG === "en" ? "Classic Neo-Glass" : "Классический Neo-Glass",
+      studio: CURRENT_LANG === "en" ? "Custom Studio Edition" : "Студия дизайна (Custom Studio)",
     };
-    const name = names[d];
+    const name = names[d] || d;
     toast(CURRENT_LANG === "en" ? `Design applied: ${name}` : `Применен дизайн: ${name}`);
   }
 }
 
 function selectDesignSystem(design) {
   applyDesign(design, true);
-  persistAppearance({ design_system: document.documentElement.getAttribute("data-design") || "classic" });
+  persistAppearance({ design_system: document.documentElement.getAttribute("data-design") || "modern" });
 }
 
 // ---------- СОХРАНЕНИЕ ВНЕШНЕГО ВИДА ----------
@@ -153,20 +208,45 @@ function persistAppearance(patch) {
 
 function selectTheme(theme) {
   applyTheme(theme);
+  const themeToTone = {
+    paper: "clean-light",
+    oled: "pitch-black",
+    pine: "obsidian",
+    indigo: "midnight",
+    slate: "slate"
+  };
+  if (typeof STUDIO_CURRENT_STATE !== "undefined" && themeToTone[USER_THEME]) {
+    STUDIO_CURRENT_STATE.base_tone = themeToTone[USER_THEME];
+    STUDIO_CURRENT_STATE.preset_id = null;
+    STUDIO_CURRENT_STATE.custom_theme_id = null;
+    try {
+      localStorage.setItem("aliasarr_studio_config", JSON.stringify(STUDIO_CURRENT_STATE));
+    } catch (e) {}
+  }
   persistAppearance({ theme: USER_THEME });
+
+  if (document.documentElement.getAttribute("data-design") === "studio" || typeof applyStudioLivePreview === "function") {
+    if (typeof syncStudioControlsUI === "function") syncStudioControlsUI();
+    if (typeof renderStudioPresets === "function") renderStudioPresets();
+    if (typeof renderStudioSwatches === "function") renderStudioSwatches();
+    if (typeof applyStudioLivePreview === "function") applyStudioLivePreview(true);
+  }
 }
 
 function updateDesignSettingsUI(currentDesign) {
-  const d = currentDesign || document.documentElement.getAttribute("data-design") || localStorage.getItem("aliasarr_design") || "classic";
-  document.querySelectorAll(".design-card[data-design-choice]").forEach(card => {
+  let d = currentDesign || document.documentElement.getAttribute("data-design") || localStorage.getItem("aliasarr_design") || "modern";
+  if (d === "classic" || d === "vanguard") d = "modern";
+  document.querySelectorAll(".design-card[data-design-choice], .studio-design-choice-card[data-design-choice]").forEach(card => {
     card.classList.toggle("active", card.dataset.designChoice === d);
   });
   const themeSelect = document.getElementById("setting-theme");
   if (themeSelect) themeSelect.closest(".settings-field-group")?.classList.toggle("servarr-theme-locked", d === "servarr");
-  const classicCard = document.getElementById("design-card-classic");
-  const vanguardCard = document.getElementById("design-card-vanguard");
-  if (classicCard) classicCard.classList.toggle("active", d === "classic");
-  if (vanguardCard) vanguardCard.classList.toggle("active", d === "vanguard");
+  const modernCard = document.querySelector('.design-card[data-design-choice="modern"]');
+  const servarrCard = document.querySelector('.design-card[data-design-choice="servarr"]');
+  const studioCard = document.querySelector('.design-card[data-design-choice="studio"]');
+  if (modernCard) modernCard.classList.toggle("active", d === "modern");
+  if (servarrCard) servarrCard.classList.toggle("active", d === "servarr");
+  if (studioCard) studioCard.classList.toggle("active", d === "studio");
   if (window.lucide && typeof lucide.createIcons === "function") lucide.createIcons();
 }
 
@@ -266,6 +346,7 @@ const TRANSLATIONS = {
     "nav.activity": "Активность",
     "nav.calendar": "Календарь",
     "nav.history": "История",
+    "nav.design_studio": "Студия дизайна",
     "nav.audit": "Аудит",
     "nav.settings": "Настройки",
     "nav.logs": "Логи",
@@ -276,18 +357,179 @@ const TRANSLATIONS = {
     "nav.backup": "Бэкап",
     "nav.wiki": "Wiki",
     "nav.wiki_tooltip": "База знаний и руководство пользователя",
-    "nav.add_video": "+ Добавить видео",
+    "nav.add_video": "Добавить видео",
+    "nav.more": "Ещё",
+    "nav.media": "Медиатека",
+    "nav.monitoring": "Мониторинг",
+    "nav.tools": "Инструменты",
+    "design_studio.top_nav_layout": "Раскладка верхней шапки",
+    "design_studio.top_nav_compact_more": "Основные + Ещё ▾",
+    "design_studio.top_nav_grouped": "Группировка ▾",
+    "design_studio.top_nav_icons_pill": "Иконочный док",
+    "design_studio.top_nav_tasks_mode": "Виджет фоновых задач",
+    "design_studio.top_nav_tasks_hud": "HUD-пилюля (88px)",
+    "design_studio.top_nav_tasks_bar": "Инфо-панель (220px)",
+    "design_studio.tasks_view_mode": "Отображение подробностей",
+    "design_studio.tasks_view_popup": "Выпадающее окно",
+    "design_studio.tasks_view_drawer": "Боковая панель (Drawer)",
     "tab.dashboard": "Дашборд",
     "tab.library": "Библиотека",
     "tab.collections": "Коллекции",
     "tab.blocklist": "Черный список",
+    "tab.design_studio": "Студия дизайна и каркаса",
+    "subtitle.design_studio": "Интерактивный конструктор тем, цветовых палитр, стекломорфизма и верстки Aliasarr",
     "subtitle.collections": "Франшизы, саги и киноциклы ваших фильмов",
     "subtitle.blocklist": "Заблокированные раздачи, исключенные из автопоиска и загрузки",
+    "design_studio.sec_all": "Все настройки",
+    "design_studio.sec_design": "Дизайн и Каркас",
+    "design_studio.sec_themes": "Темы и Цвета",
+    "design_studio.sec_typography": "Типографика",
+    "design_studio.sec_cards": "Стили карточек",
+    "design_studio.sec_search": "Поиск и HUD",
+    "design_studio.sec_badges": "Бейджи и Стекло",
+    "design_studio.sec_presets": "Пресеты",
+    "design_studio.system_themes": "Эргономичные темы защиты зрения",
+    "design_studio.system_themes_sub": "5 выверенных палитр без паразитного утомления глаз",
+    "design_studio.theme_slate_desc": "Холодный графит и морозная сталь для повседневной работы",
+    "design_studio.theme_oled_desc": "Абсолютный черный 0 nit и хирургический титан",
+    "design_studio.theme_indigo_desc": "Глубокий ночной индиго и барвинковый акцент",
+    "design_studio.theme_pine_desc": "Хвойный сланец и мягкий шалфей (минимальное утомление)",
+    "design_studio.theme_paper_desc": "Матовая типографская бумага для светлых комнат",
+    "design_studio.cards_hub_title": "Стили карточек медиатеки и коллекций",
+    "design_studio.cards_hub_subtitle": "Единый центр настройки отображения постеров, саг и франшиз",
+    "design_studio.library_cards_title": "Стиль постеров в библиотеке",
+    "design_studio.collections_cards_title": "Стиль карточек коллекций и саг",
+    "design_studio.search_hub_title": "Поиск и HUD-динамика",
+    "design_studio.search_hub_subtitle": "Расположение строки поиска и индикация этапов опроса трекеров",
+    "design_studio.preview_collections": "Саги",
+    "design_studio.preview_search": "Поиск",
+    "design_studio.preview_typography": "Шрифты",
+    "design_studio.open_studio": "Студия дизайна",
+    "design_studio.reset": "Сброс",
+    "design_studio.reset_tooltip": "Сбросить все настройки к стандартным",
+    "design_studio.export": "Экспорт",
+    "design_studio.export_tooltip": "Экспортировать тему в JSON",
+    "design_studio.import": "Импорт",
+    "design_studio.import_tooltip": "Импортировать тему из JSON",
+    "design_studio.save_as": "Сохранить тему",
+    "design_studio.save_tooltip": "Сохранить текущие настройки как новую тему",
+    "design_studio.apply": "Применить",
+    "design_studio.apply_tooltip": "Зафиксировать тему для всей системы",
+    "design_studio.presets_title": "Готовые пресеты и стили",
+    "design_studio.presets_subtitle": "Выберите дизайнерский стиль из библиотеки или сгенерируйте случайный",
+    "design_studio.shuffle": "Случайный стиль",
+    "design_studio.shuffle_tooltip": "Сгенерировать случайное сочетание",
+    "design_studio.my_themes": "Мои сохраненные темы",
+    "design_studio.layout_title": "Каркас и компоновка (App Shell)",
+    "design_studio.layout_subtitle": "Расположение навигации, ширина страниц и организация рабочих зон",
+    "design_studio.nav_layout": "Тип навигационного каркаса",
+    "design_studio.shell_sidebar": "Левый сайдбар",
+    "design_studio.shell_sidebar_desc": "Классический развернутый сайдбар",
+    "design_studio.shell_mini": "Мини-док (иконки)",
+    "design_studio.shell_mini_desc": "Компактная колонка 72px",
+    "design_studio.shell_top": "Верхняя шапка",
+    "design_studio.shell_top_desc": "Горизонтальное меню на всю ширину",
+    "design_studio.shell_island": "Плавающий остров",
+    "design_studio.shell_island_desc": "Стеклянная парящая панель",
+    "design_studio.content_width": "Ширина контентной зоны",
+    "design_studio.width_fluid": "Fluid (100%)",
+    "design_studio.width_boxed": "Boxed (1500px)",
+    "design_studio.density": "Плотность верстки (Density)",
+    "design_studio.density_compact": "Компактная",
+    "design_studio.density_comfortable": "Комфортная",
+    "design_studio.density_spacious": "Просторная",
+    "design_studio.poster_size": "Масштаб постеров в библиотеке",
+    "design_studio.card_style": "Стиль карточки постера",
+    "design_studio.card_neo_glass": "Neo-Glass",
+    "design_studio.card_cinematic": "Cinematic",
+    "design_studio.card_minimal": "Минимал",
+    "design_studio.colors_title": "Цветовая палитра и акценты",
+    "design_studio.colors_subtitle": "Глубина темного фона, неоновые акценты и семантические маркеры",
+    "design_studio.base_neutral": "Базовый тон подложки",
+    "design_studio.bg_texture": "Текстура подложки",
+    "design_studio.texture_grain": "Зерно",
+    "design_studio.texture_solid": "Сплошная",
+    "design_studio.accent_color": "Главный акцентный цвет",
+    "design_studio.scrollbar_title": "Полосы прокрутки",
+    "design_studio.scrollbar_color": "Цвет полосы прокрутки",
+    "design_studio.gpu_blur_tip": "Tip: Эффект стекла (размытие подложки / backdrop-filter) существенно увеличивает нагрузку на видеокарту при скроллинге. Для слабой графики рекомендуется значение 0px.",
+    "settings.regional_title": "Региональные параметры",
+    "settings.regional_subtitle": "Язык интерфейса и часовой пояс для календаря, журнала и событий",
+    "design_studio.materials_title": "Материалы, геометрия и стекломорфизм",
+    "design_studio.materials_subtitle": "Скругление углов, сила матового размытия и неоновое свечение",
+    "design_studio.radius": "Скругление углов (Border Radius)",
+    "design_studio.blur": "Размытие матового стекла (Blur)",
+    "design_studio.opacity": "Прозрачность панелей",
+    "design_studio.glow": "Интенсивность неонового свечения (Glow)",
+    "design_studio.live_preview": "Интерактивная сцена",
+    "design_studio.realtime": "В реальном времени",
+    "design_studio.preview_card": "Карточка",
+    "design_studio.preview_badges": "Бейджи",
+    "design_studio.preview_queue": "Очередь",
+    "design_studio.preview_form": "Элементы UI",
+    "design_studio.card_cyber": "Cyber HUD",
+    "settings.design_badge_studio": "STUDIO",
+    "settings.design_studio_title": "Студия дизайна (Custom Studio)",
+    "settings.design_studio_desc": "Полная свобода кастомизации: персональный навигационный каркас, глубокий конструктор бейджей, выбор типографики, уникальные темы и материалы стекломорфизма.",
+    "design_studio.archetypes_title": "Концептуальный дизайн-архетип (Skin)",
+    "design_studio.arch_liquid": "Liquid Glass",
+    "design_studio.arch_liquid_desc": "Органичное матовое стекло, глубокий блюр",
+    "design_studio.arch_cyber": "Cyberpunk HUD",
+    "design_studio.arch_cyber_desc": "Скошенные углы, сетка фона, моно-шрифты",
+    "design_studio.arch_oled": "OLED Void Minimal",
+    "design_studio.arch_oled_desc": "Абсолютный черный #000, ультратонкие линии",
+    "design_studio.arch_retro": "Retro Amber CRT",
+    "design_studio.arch_retro_desc": "Винтажный терминал, янтарное свечение",
+    "design_studio.arch_nordic": "Nordic Slate",
+    "design_studio.arch_nordic_desc": "Скандинавский матовый сланец, чистый UI",
+    "design_studio.arch_titanium": "Titanium Luxury",
+    "design_studio.arch_titanium_desc": "Темный титан, золото и платина",
+    "design_studio.badges_title": "Конструктор бейджей (Badge Studio)",
+    "design_studio.badges_subtitle": "Форма, заливка, типографика и подсветка меток качества (4K, 1080p, HDR, очереди)",
+    "design_studio.badge_shape": "Форма бейджей",
+    "design_studio.shape_pill": "Капсула",
+    "design_studio.shape_rounded": "Скругленный",
+    "design_studio.shape_sharp": "Строгий",
+    "design_studio.shape_chamfer": "Кибер-скос",
+    "design_studio.badge_style": "Стиль заливки и рамки",
+    "design_studio.bstyle_frosted": "Стекло",
+    "design_studio.bstyle_outline": "Контур",
+    "design_studio.bstyle_solid": "Сплошной",
+    "design_studio.bstyle_subtle": "Минимал",
+    "design_studio.badge_font": "Гарнитура бейджей",
+    "design_studio.bfont_mono": "Моноширинный",
+    "design_studio.bfont_sans": "Гротеск (UI)",
+    "design_studio.badge_case": "Регистр текста",
+    "design_studio.badge_color_mode": "Цветовая палитра бейджей",
+    "design_studio.bcolor_semantic": "Семантическая",
+    "design_studio.bcolor_monochrome": "Монохромная",
+    "design_studio.bcolor_contrast": "Контрастная",
+    "design_studio.bcolor_hint": "(4K фиолетовый, 1080p циан, HDR оранжевый)",
+    "design_studio.typography_title": "Студия типографики и шрифтов",
+    "design_studio.typography_subtitle": "Шрифтовые пары для интерфейса, моноширинные шрифты данных и масштаб текста",
+    "design_studio.ui_font": "Основной шрифт интерфейса (UI)",
+    "design_studio.mono_font": "Шрифт метаданных и кодеков (Mono)",
+    "design_studio.font_scale": "Масштабирование текста",
+    "design_studio.scale_compact": "Компактный (90%)",
+    "design_studio.scale_normal": "Стандартный (100%)",
+    "design_studio.scale_spacious": "Крупный (110%)",
+    "design_studio.modal_save_title": "Сохранить тему оформления",
+    "design_studio.modal_save_subtitle": "Сохраните цветовую схему, материалы и верстку каркаса в ваш профиль",
+    "design_studio.theme_name_label": "Название темы",
+    "design_studio.theme_desc_label": "Описание (необязательно)",
+    "design_studio.applied_toast": "Тема оформления успешно сохранена и применена",
+    "design_studio.saved_toast": "Пользовательская тема сохранена",
+    "design_studio.deleted_toast": "Тема удалена",
     "collections.refresh_all": "Синхронизировать",
     "collections.search_placeholder": "Найти коллекцию…",
     "collections.empty_title": "Коллекции не найдены",
     "collections.empty_desc": "Коллекции и саги фильмов появятся здесь автоматически при добавлении фильмов франшизы.",
     "collections.synced_toast": "Метаданные коллекций синхронизированы",
+    "collections.filter_all": "Все",
+    "collections.filter_incomplete": "Неполные",
+    "collections.filter_complete": "Собраны",
+    "collections.filter_monitored": "Отслеживаемые",
+    "collections.sort_title": "Сортировка саг",
     // Modern Settings Keys
     "settings.interface_subtitle": "Язык, цветовая тема оформления, режим прокрутки и часовой пояс",
     // Modern Modals Keys
@@ -819,6 +1061,9 @@ const TRANSLATIONS = {
     "settingsnav.design": "Дизайн",
     "settings.design_title": "Дизайн интерфейса",
     "settings.design_subtitle": "Выберите визуальный стиль и архитектуру компонентов для веб-приложения, Wiki и мобильной версии. Стили можно переключать в любой момент без потери настроек.",
+    "settings.design_badge_modern": "MODERN",
+    "settings.design_modern_title": "Aliasarr Modern (По умолчанию)",
+    "settings.design_modern_desc": "Инженерный эргономичный интерфейс: строгие контуры, высокая информационная плотность, отсутствие паразитного неонового шума и быстрая навигация.",
     "settings.design_classic_title": "Классический Neo-Glass",
     "settings.design_classic_desc": "Фирменный минималистичный стиль Aliasarr: полупрозрачные стеклянные панели, компактные карточки и традиционная компоновка интерфейса.",
     "settings.design_vanguard_title": "Авангард Luxe",
@@ -835,6 +1080,28 @@ const TRANSLATIONS = {
     "servarr.search_add_new": "Искать «{q}» для добавления",
     "servarr.menu": "Меню",
     "settings.btn_select_design": "Выбрать стиль",
+    "settings.chip_apikey": "API & Доступ",
+    "settings.chip_interface": "Интерфейс",
+    "settings.chip_design": "Дизайн",
+    "settings.chip_folders": "Папки и Имена",
+    "settings.chip_extra": "Экстра-файлы",
+    "settings.chip_hardlinks": "Hardlinks",
+    "settings.chip_autosearch": "Автопоиск",
+    "settings.chip_experimental": "Эксперименты",
+    "settings.naming_sim_title": "Живая песочница переименования",
+    "settings.naming_sim_disk_preview": "Файл на диске:",
+    "settings.naming_sim_syntax_valid": "Синтаксис корректен",
+    "settings.naming_sim_add_token": "Быстрая вставка токена:",
+    "settings.hierarchy_downloads_title": "Папка загрузок",
+    "settings.hierarchy_downloads_desc": "Сидирование в клиенте",
+    "settings.hierarchy_media_title": "Папка медиатеки",
+    "settings.hierarchy_media_desc": "Воспроизведение Jellyfin / Plex",
+    "settings.explainer_why_title": "Зачем это нужно",
+    "settings.explainer_rec_title": "Рекомендуемое значение",
+    "settings.explainer_warn_title": "Предостережение",
+    "settings.hardlink_why_desc": "Позволяет воспроизводить фильмы в Jellyfin/Plex и одновременно раздавать торренты без удвоения дискового пространства (0 байт).",
+    "settings.hardlink_rec_desc": "Включите, если загрузки и медиатека находятся на одном томе/диске (единый том в Docker).",
+    "settings.hardlink_warn_desc": "Жесткие ссылки не могут быть созданы между разными дисками или томами (ошибка EXDEV: cross-device link). В этом случае Aliasarr выполнит безопасное копирование.",
     "settings.apikey_title": "API-ключ",
     "settings.apikey_label": "API-ключ",
     "settings.apikey_hint": "используется этим интерфейсом и внешними клиентами для запросов к серверу",
@@ -845,6 +1112,11 @@ const TRANSLATIONS = {
     "settings.interface_title": "Интерфейс",
     "settings.language": "Язык",
     "settings.theme": "Тема",
+    "settings.theme_slate": "Nordic Slate (Графит и сталь)",
+    "settings.theme_oled": "OLED Void (Абсолютный черный)",
+    "settings.theme_indigo": "Deep Midnight (Ночной индиго)",
+    "settings.theme_pine": "Emerald Spruce (Хвойный сланец)",
+    "settings.theme_paper": "Daylight Paper (Светлая бумага)",
     "settings.theme_dark": "Неоновая полночь",
     "settings.theme_obsidian": "Обсидиан (Obsidian Aurora)",
     "settings.theme_dracula": "Дракула",
@@ -944,7 +1216,7 @@ const TRANSLATIONS = {
     "users.disabled": "Отключен",
     "users.role_admin": "Администратор",
     "users.role_user": "Пользователь",
-    "users.role_owner": "Главный админ",
+    "users.role_owner": "Владелец",
     "users.never_logged_in": "Никогда",
     "users.role_preset_label": "Профиль прав (Роль):",
     "users.custom_permissions": "Индивидуальные права доступа:",
@@ -1499,9 +1771,9 @@ const TRANSLATIONS = {
     "manual_import.success": "Файлы успешно импортированы",
 
     // Add Video Wizard
-    "wizard.step_search": "1. Поиск",
+    "wizard.step_search": "Поиск",
     "wizard.step_search_sub": "Выбор тайтла",
-    "wizard.step_setup": "2. Настройка",
+    "wizard.step_setup": "Настройка",
     "wizard.step_setup_sub": "Параметры и профиль",
     "wizard.search_placeholder": "Название, IMDb ID (tt0903747) или ссылка на IMDb…",
     "wizard.search_empty_title": "Найдите фильм, сериал или аниме",
@@ -1555,6 +1827,36 @@ const TRANSLATIONS = {
     "folder_picker.new_placeholder": "Имя новой папки…",
     "folder_picker.btn_create": "+ Создать",
     "folder_picker.btn_select": "OK — выбрать эту папку",
+    "imports.interval": "каждые {minutes} мин",
+    "imports.error": "Ошибка",
+    "imports.summary": "Новых: {add_count}. Уже есть: {existing_count}. Дублей: {duplicate_count}.",
+    "imports.skipped": "Пропущено: {skip_count}.",
+    "imports.url": "Ссылка на публичный список без ? и #",
+    "imports.id": "ID / slug списка",
+    "imports.required": "Укажите название и адрес или ID списка",
+    "imports.kinorium": "Кинориум",
+    "imports.disabled": "Отключён",
+    "imports.search": "Искать и загружать после добавления",
+    "imports.preview": "Предпросмотр",
+    "imports.pause": "Приостановить",
+    "imports.enable": "Включить",
+    "imports.sync": "Синхронизировать",
+    "imports.delete": "Удалить список",
+    "imports.empty": "Списки импорта не настроены",
+    "imports.loading": "Проверяем список…",
+    "imports.add": "Будет добавлено",
+    "imports.exists": "Уже в медиатеке",
+    "imports.unknown": "Карточка без названия",
+    "imports.queued": "Синхронизация поставлена в очередь",
+    "imports.title": "Списки импорта",
+    "imports.sources": "Списки TMDb, Trakt и Кинориума",
+    "imports.name": "Название",
+    "imports.source": "Источник",
+    "imports.minutes": "Интервал, мин",
+    "imports.movies": "Фильмы",
+    "imports.series": "Сериалы",
+    "imports.create": "Добавить список",
+    "imports.example": "Мой список",
     "login.title": "Вход в Aliasarr",
     "login.subtitle": "Требуется логин и пароль для доступа к интерфейсу",
     "login.username": "Логин",
@@ -1832,6 +2134,7 @@ const TRANSLATIONS = {
     "nav.activity": "Activity",
     "nav.calendar": "Calendar",
     "nav.history": "History",
+    "nav.design_studio": "Design Studio",
     "nav.audit": "Audit",
     "nav.settings": "Settings",
     "nav.logs": "Logs",
@@ -1842,18 +2145,179 @@ const TRANSLATIONS = {
     "nav.backup": "Backup",
     "nav.wiki": "Wiki",
     "nav.wiki_tooltip": "Knowledge Base & User Documentation",
-    "nav.add_video": "+ Add Video",
+    "nav.add_video": "Add Video",
+    "nav.more": "More",
+    "nav.media": "Media",
+    "nav.monitoring": "Monitoring",
+    "nav.tools": "Tools",
+    "design_studio.top_nav_layout": "Top Header Layout",
+    "design_studio.top_nav_compact_more": "Primary + More ▾",
+    "design_studio.top_nav_grouped": "Grouped Clusters ▾",
+    "design_studio.top_nav_icons_pill": "Icon Dock",
+    "design_studio.top_nav_tasks_mode": "Background Tasks Widget",
+    "design_studio.top_nav_tasks_hud": "HUD Pill (88px)",
+    "design_studio.top_nav_tasks_bar": "Info Bar (220px)",
+    "design_studio.tasks_view_mode": "Task Details View",
+    "design_studio.tasks_view_popup": "Popup Menu",
+    "design_studio.tasks_view_drawer": "Side Drawer",
     "tab.dashboard": "Dashboard",
     "tab.library": "Library",
     "tab.collections": "Collections",
     "tab.blocklist": "Blocklist",
+    "tab.design_studio": "Design & Layout Studio",
+    "subtitle.design_studio": "Interactive builder for themes, color palettes, glassmorphism and app layouts",
     "subtitle.collections": "Franchises, sagas and movie universes",
     "subtitle.blocklist": "Blocked releases excluded from auto-search and downloads",
+    "design_studio.sec_all": "All Settings",
+    "design_studio.sec_design": "Design & Shell",
+    "design_studio.sec_themes": "Themes & Colors",
+    "design_studio.sec_typography": "Typography",
+    "design_studio.sec_cards": "Card Styles",
+    "design_studio.sec_search": "Search & HUD",
+    "design_studio.sec_badges": "Badges & Glass",
+    "design_studio.sec_presets": "Presets",
+    "design_studio.system_themes": "Eye-Friendly Color Themes",
+    "design_studio.system_themes_sub": "5 calibrated palettes with zero retinal fatigue",
+    "design_studio.theme_slate_desc": "Cool graphite and steel for daily focus",
+    "design_studio.theme_oled_desc": "True 0-nit black and surgical titanium",
+    "design_studio.theme_indigo_desc": "Deep night indigo with periwinkle accents",
+    "design_studio.theme_pine_desc": "Spruce obsidian and soft sage (lowest eye strain)",
+    "design_studio.theme_paper_desc": "Matte print paper for well-lit rooms",
+    "design_studio.cards_hub_title": "Library & Collections Card Styles",
+    "design_studio.cards_hub_subtitle": "Unified control center for show posters, sagas, and franchises",
+    "design_studio.library_cards_title": "Library Show Posters Style",
+    "design_studio.collections_cards_title": "Collections & Sagas Style",
+    "design_studio.search_hub_title": "Search & HUD Dynamics",
+    "design_studio.search_hub_subtitle": "Search bar layout and real-time tracker scan progress",
+    "design_studio.preview_collections": "Sagas",
+    "design_studio.preview_search": "Search",
+    "design_studio.preview_typography": "Typography",
+    "design_studio.open_studio": "Design Studio",
+    "design_studio.reset": "Reset",
+    "design_studio.reset_tooltip": "Reset all settings to default",
+    "design_studio.export": "Export",
+    "design_studio.export_tooltip": "Export theme as JSON",
+    "design_studio.import": "Import",
+    "design_studio.import_tooltip": "Import theme from JSON",
+    "design_studio.save_as": "Save Theme",
+    "design_studio.save_tooltip": "Save current settings as new theme",
+    "design_studio.apply": "Apply",
+    "design_studio.apply_tooltip": "Apply theme system-wide",
+    "design_studio.presets_title": "Presets and Styles",
+    "design_studio.presets_subtitle": "Choose a design style from library or generate a random one",
+    "design_studio.shuffle": "Random Style",
+    "design_studio.shuffle_tooltip": "Generate random theme combination",
+    "design_studio.my_themes": "My Saved Themes",
+    "design_studio.layout_title": "App Shell & Layout",
+    "design_studio.layout_subtitle": "Navigation placement, page width and workspace organization",
+    "design_studio.nav_layout": "Navigation Shell Type",
+    "design_studio.shell_sidebar": "Left Sidebar",
+    "design_studio.shell_sidebar_desc": "Classic full-width sidebar",
+    "design_studio.shell_mini": "Mini Dock (Icons)",
+    "design_studio.shell_mini_desc": "Compact 72px icon column",
+    "design_studio.shell_top": "Top Header",
+    "design_studio.shell_top_desc": "Full-width top navbar",
+    "design_studio.shell_island": "Floating Island",
+    "design_studio.shell_island_desc": "Floating glassmorphic island",
+    "design_studio.content_width": "Content Area Width",
+    "design_studio.width_fluid": "Fluid (100%)",
+    "design_studio.width_boxed": "Boxed (1500px)",
+    "design_studio.density": "Interface Density",
+    "design_studio.density_compact": "Compact",
+    "design_studio.density_comfortable": "Comfortable",
+    "design_studio.density_spacious": "Spacious",
+    "design_studio.poster_size": "Library Poster Size",
+    "design_studio.card_style": "Poster Card Style",
+    "design_studio.card_neo_glass": "Neo-Glass",
+    "design_studio.card_cinematic": "Cinematic",
+    "design_studio.card_minimal": "Minimal",
+    "design_studio.colors_title": "Color Palette and Accents",
+    "design_studio.colors_subtitle": "Dark background depth, neon accents and semantic tags",
+    "design_studio.base_neutral": "Base Neutral Tone",
+    "design_studio.bg_texture": "Background Texture",
+    "design_studio.texture_grain": "Grain",
+    "design_studio.texture_solid": "Solid",
+    "design_studio.accent_color": "Primary Accent Color",
+    "design_studio.scrollbar_title": "Scrollbars",
+    "design_studio.scrollbar_color": "Scrollbar Color",
+    "design_studio.gpu_blur_tip": "Tip: Glassmorphism blur (backdrop-filter) increases GPU load during scrolling. 0px is recommended for low-power GPUs.",
+    "settings.regional_title": "Regional Settings",
+    "settings.regional_subtitle": "Interface language and timezone for calendar, logs and events",
+    "design_studio.materials_title": "Materials, Geometry & Glassmorphism",
+    "design_studio.materials_subtitle": "Corner rounding, frosted glass blur and neon aura",
+    "design_studio.radius": "Border Radius",
+    "design_studio.blur": "Backdrop Blur",
+    "design_studio.opacity": "Panel Opacity",
+    "design_studio.glow": "Neon Glow Intensity",
+    "design_studio.live_preview": "Live Interactive Scene",
+    "design_studio.realtime": "Real-time",
+    "design_studio.preview_card": "Card",
+    "design_studio.preview_badges": "Badges",
+    "design_studio.preview_queue": "Queue",
+    "design_studio.preview_form": "UI Elements",
+    "design_studio.card_cyber": "Cyber HUD",
+    "settings.design_badge_studio": "STUDIO",
+    "settings.design_studio_title": "Design Studio (Custom Studio)",
+    "settings.design_studio_desc": "Total customization freedom: personal navigation shell, deep badge designer, typography choices, unique themes and glassmorphism materials.",
+    "design_studio.archetypes_title": "Visual Design Archetype (Skin)",
+    "design_studio.arch_liquid": "Liquid Glass",
+    "design_studio.arch_liquid_desc": "Organic frosted glass, deep blur",
+    "design_studio.arch_cyber": "Cyberpunk HUD",
+    "design_studio.arch_cyber_desc": "Chamfered corners, grid background, mono fonts",
+    "design_studio.arch_oled": "OLED Void Minimal",
+    "design_studio.arch_oled_desc": "Absolute black #000, ultra-thin lines",
+    "design_studio.arch_retro": "Retro Amber CRT",
+    "design_studio.arch_retro_desc": "Vintage terminal, amber phosphor glow",
+    "design_studio.arch_nordic": "Nordic Slate",
+    "design_studio.arch_nordic_desc": "Scandinavian matte slate, clean UI",
+    "design_studio.arch_titanium": "Titanium Luxury",
+    "design_studio.arch_titanium_desc": "Dark titanium, gold and platinum",
+    "design_studio.badges_title": "Badge Studio",
+    "design_studio.badges_subtitle": "Shape, fill, typography and glow for quality badges (4K, 1080p, HDR, queue)",
+    "design_studio.badge_shape": "Badge Shape",
+    "design_studio.shape_pill": "Pill",
+    "design_studio.shape_rounded": "Rounded",
+    "design_studio.shape_sharp": "Sharp",
+    "design_studio.shape_chamfer": "Cyber Chamfer",
+    "design_studio.badge_style": "Fill & Border Style",
+    "design_studio.bstyle_frosted": "Frosted Glass",
+    "design_studio.bstyle_outline": "Outline",
+    "design_studio.bstyle_solid": "Solid",
+    "design_studio.bstyle_subtle": "Subtle Minimal",
+    "design_studio.badge_font": "Badge Font",
+    "design_studio.bfont_mono": "Monospace",
+    "design_studio.bfont_sans": "Sans (UI)",
+    "design_studio.badge_case": "Text Case",
+    "design_studio.badge_color_mode": "Badge Color Palette",
+    "design_studio.bcolor_semantic": "Semantic",
+    "design_studio.bcolor_monochrome": "Monochrome",
+    "design_studio.bcolor_contrast": "High Contrast",
+    "design_studio.bcolor_hint": "(4K Purple, 1080p Cyan, HDR Orange)",
+    "design_studio.typography_title": "Typography & Font Studio",
+    "design_studio.typography_subtitle": "UI font pairs, monospace data fonts and text scaling",
+    "design_studio.ui_font": "Primary UI Font",
+    "design_studio.mono_font": "Metadata & Codecs Font (Mono)",
+    "design_studio.font_scale": "Text Scaling",
+    "design_studio.scale_compact": "Compact (90%)",
+    "design_studio.scale_normal": "Normal (100%)",
+    "design_studio.scale_spacious": "Spacious (110%)",
+    "design_studio.modal_save_title": "Save Theme Preset",
+    "design_studio.modal_save_subtitle": "Save color scheme, materials and layout shell to your profile",
+    "design_studio.theme_name_label": "Theme Name",
+    "design_studio.theme_desc_label": "Description (optional)",
+    "design_studio.applied_toast": "Theme preset applied and saved successfully",
+    "design_studio.saved_toast": "Custom theme preset saved",
+    "design_studio.deleted_toast": "Custom theme deleted",
     "collections.refresh_all": "Sync Collections",
     "collections.search_placeholder": "Search collections…",
     "collections.empty_title": "No collections found",
     "collections.empty_desc": "Movie collections and sagas will appear here automatically when adding movies from a franchise.",
     "collections.synced_toast": "Collections metadata synced",
+    "collections.filter_all": "All",
+    "collections.filter_incomplete": "Incomplete",
+    "collections.filter_complete": "Complete",
+    "collections.filter_monitored": "Monitored",
+    "collections.sort_title": "Sort sagas",
     // Modern Settings Keys
     "settings.interface_subtitle": "Language, color theme, scrollbar mode and timezone",
     // Modern Modals Keys
@@ -2385,6 +2849,9 @@ const TRANSLATIONS = {
     "settingsnav.design": "Design",
     "settings.design_title": "Interface Design",
     "settings.design_subtitle": "Select the visual style and component architecture for the web app, Wiki, and mobile view. You can switch styles at any time.",
+    "settings.design_badge_modern": "MODERN",
+    "settings.design_modern_title": "Aliasarr Modern (Default)",
+    "settings.design_modern_desc": "Engineered ergonomic interface: crisp contours, high information density, zero parasitic neon glare, and fast navigation.",
     "settings.design_classic_title": "Classic Neo-Glass",
     "settings.design_classic_desc": "Aliasarr's signature minimalist style: translucent glass panels, compact cards, and traditional layout structure.",
     "settings.design_vanguard_title": "Vanguard Luxe",
@@ -2401,6 +2868,28 @@ const TRANSLATIONS = {
     "servarr.search_add_new": "Search for “{q}” to add",
     "servarr.menu": "Menu",
     "settings.btn_select_design": "Select Style",
+    "settings.chip_apikey": "API & Access",
+    "settings.chip_interface": "Interface",
+    "settings.chip_design": "Design",
+    "settings.chip_folders": "Folders & Names",
+    "settings.chip_extra": "Extra Files",
+    "settings.chip_hardlinks": "Hardlinks",
+    "settings.chip_autosearch": "Autosearch",
+    "settings.chip_experimental": "Experiments",
+    "settings.naming_sim_title": "Live Renaming Sandbox",
+    "settings.naming_sim_disk_preview": "File on Disk:",
+    "settings.naming_sim_syntax_valid": "Syntax Valid",
+    "settings.naming_sim_add_token": "Quick Token Insert:",
+    "settings.hierarchy_downloads_title": "Downloads Directory",
+    "settings.hierarchy_downloads_desc": "Seeding in Torrent Client",
+    "settings.hierarchy_media_title": "Media Library Directory",
+    "settings.hierarchy_media_desc": "Direct Playback in Jellyfin / Plex",
+    "settings.explainer_why_title": "Why It Matters",
+    "settings.explainer_rec_title": "Recommended Setting",
+    "settings.explainer_warn_title": "Important Warning",
+    "settings.hardlink_why_desc": "Allows playback in Jellyfin/Plex while actively seeding torrents without duplicating disk space (0 bytes).",
+    "settings.hardlink_rec_desc": "Enable if both downloads and media library reside on the same volume/filesystem (single Docker mount).",
+    "settings.hardlink_warn_desc": "Hardlinks cannot span across different drives or datasets (EXDEV cross-device link error). Aliasarr will fall back to safe copy.",
     "settings.apikey_title": "API Key",
     "settings.apikey_label": "API Key",
     "settings.apikey_hint": "used by this web UI and external clients to query the server",
@@ -2411,6 +2900,11 @@ const TRANSLATIONS = {
     "settings.interface_title": "Interface",
     "settings.language": "Language",
     "settings.theme": "Theme",
+    "settings.theme_slate": "Nordic Slate (Graphite & Steel)",
+    "settings.theme_oled": "OLED Void (Pure Black)",
+    "settings.theme_indigo": "Deep Midnight (Night Indigo)",
+    "settings.theme_pine": "Emerald Spruce (Conifer Slate)",
+    "settings.theme_paper": "Daylight Paper (Crisp Alabaster)",
     "settings.theme_dark": "Neon Midnight",
     "settings.theme_obsidian": "Obsidian Aurora",
     "settings.theme_dracula": "Dracula",
@@ -2510,7 +3004,7 @@ const TRANSLATIONS = {
     "users.disabled": "Disabled",
     "users.role_admin": "Administrator",
     "users.role_user": "User",
-    "users.role_owner": "Master Admin",
+    "users.role_owner": "Owner",
     "users.never_logged_in": "Never",
     "users.role_preset_label": "Permission Profile (Role):",
     "users.custom_permissions": "Custom granular permissions:",
@@ -3065,9 +3559,9 @@ const TRANSLATIONS = {
     "manual_import.success": "Files imported successfully",
 
     // Add Video Wizard
-    "wizard.step_search": "1. Search",
+    "wizard.step_search": "Search",
     "wizard.step_search_sub": "Select title",
-    "wizard.step_setup": "2. Setup",
+    "wizard.step_setup": "Setup",
     "wizard.step_setup_sub": "Parameters and profile",
     "wizard.search_placeholder": "Title, IMDb ID (tt0903747) or IMDb link…",
     "wizard.search_empty_title": "Find movies, series, or anime",
@@ -3121,6 +3615,36 @@ const TRANSLATIONS = {
     "folder_picker.new_placeholder": "New folder name…",
     "folder_picker.btn_create": "+ Create",
     "folder_picker.btn_select": "OK — Select this folder",
+    "imports.interval": "every {minutes} min",
+    "imports.error": "Error",
+    "imports.summary": "New: {add_count}. Existing: {existing_count}. Duplicates: {duplicate_count}.",
+    "imports.skipped": "Skipped: {skip_count}.",
+    "imports.url": "Public list URL without ? or #",
+    "imports.id": "List ID / slug",
+    "imports.required": "Enter a name and list URL or ID",
+    "imports.kinorium": "Kinorium",
+    "imports.disabled": "Disabled",
+    "imports.search": "Search and download after adding",
+    "imports.preview": "Preview",
+    "imports.pause": "Pause",
+    "imports.enable": "Enable",
+    "imports.sync": "Sync",
+    "imports.delete": "Delete list",
+    "imports.empty": "No import lists configured",
+    "imports.loading": "Checking list…",
+    "imports.add": "Will be added",
+    "imports.exists": "Already in library",
+    "imports.unknown": "Untitled",
+    "imports.queued": "Sync queued",
+    "imports.title": "Import lists",
+    "imports.sources": "TMDb, Trakt and Kinorium lists",
+    "imports.name": "Name",
+    "imports.source": "Source",
+    "imports.minutes": "Interval, min",
+    "imports.movies": "Movies",
+    "imports.series": "Series",
+    "imports.create": "Add list",
+    "imports.example": "My list",
     "login.title": "Login to Aliasarr",
     "login.subtitle": "Username and password required to access interface",
     "login.username": "Username",
@@ -3599,10 +4123,63 @@ async function withLoading(button, fn) {
 }
 
 // ---------- Modal system ----------
+let MODAL_STACK = [];
+
+function getTopActiveModal() {
+  for (let i = MODAL_STACK.length - 1; i >= 0; i--) {
+    const id = MODAL_STACK[i];
+    const el = document.getElementById(id);
+    if (!el) continue;
+    if (id === "spotlight-modal" && el.classList.contains("open")) return id;
+    if (id === "save-custom-theme-modal" && (el.style.display === "flex" || el.style.display === "block" || el.classList.contains("active"))) return id;
+    if (el.classList.contains("active") || el.classList.contains("open")) return id;
+  }
+  // Fallback: check DOM elements
+  const allActive = Array.from(document.querySelectorAll(".modal-overlay.active, .modal-overlay.open, #spotlight-modal.open, #save-custom-theme-modal[style*='display: flex'], #save-custom-theme-modal[style*='display: block']"));
+  if (allActive.length > 0) {
+    return allActive[allActive.length - 1].id;
+  }
+  return null;
+}
+
+function closeActiveModalById(id) {
+  if (!id) return false;
+  const modalEl = document.getElementById(id);
+  if (document.activeElement && modalEl && modalEl.contains(document.activeElement)) {
+    try { document.activeElement.blur(); } catch (e) {}
+  }
+  if (id === "confirm-modal") {
+    const cancelBtn = document.getElementById("confirm-cancel-btn");
+    if (cancelBtn) {
+      cancelBtn.click();
+    } else {
+      closeModal("confirm-modal");
+    }
+    return true;
+  }
+  if (id === "spotlight-modal") {
+    closeSpotlightCommandPalette();
+    return true;
+  }
+  if (id === "save-custom-theme-modal") {
+    closeSaveCustomThemeModal();
+    return true;
+  }
+  if (id === "library-import-modal") {
+    closeLibraryImport();
+    return true;
+  }
+  closeModal(id);
+  return true;
+}
+
 function openModal(id) {
   const el = document.getElementById(id);
   if (el) el.classList.add("active");
+  MODAL_STACK = MODAL_STACK.filter(m => m !== id);
+  MODAL_STACK.push(id);
   document.body.classList.add("modal-open");
+  document.documentElement.classList.add("modal-open");
   if (window.lucide && typeof lucide.createIcons === "function") {
     lucide.createIcons();
   }
@@ -3610,8 +4187,10 @@ function openModal(id) {
 function closeModal(id) {
   const el = document.getElementById(id);
   if (el) el.classList.remove("active");
+  MODAL_STACK = MODAL_STACK.filter(m => m !== id);
   if (!document.querySelector(".modal-overlay.active, .modal.active")) {
     document.body.classList.remove("modal-open");
+    document.documentElement.classList.remove("modal-open");
   }
   if (id === "show-modal") {
     if (typeof stopSearchStatusRotator === "function") {
@@ -3644,13 +4223,16 @@ function confirmModal(message, { danger = true, isHtml = false } = {}) {
     const cancelBtn = document.getElementById("confirm-cancel-btn");
     if (okBtn) okBtn.className = "btn btn-solid " + (danger ? "btn-danger" : "btn-primary");
 
+    const closeBtn = document.querySelector("#confirm-modal .modal-close");
     const cleanup = () => {
       if (okBtn) okBtn.onclick = null;
       if (cancelBtn) cancelBtn.onclick = null;
+      if (closeBtn) closeBtn.onclick = null;
       closeModal("confirm-modal");
     };
     if (okBtn) okBtn.onclick = () => { cleanup(); resolve(true); };
     if (cancelBtn) cancelBtn.onclick = () => { cleanup(); resolve(false); };
+    if (closeBtn) closeBtn.onclick = () => { cleanup(); resolve(false); };
     openModal("confirm-modal");
   });
 }
@@ -5224,8 +5806,10 @@ function switchTab(tabId) {
   } catch (e) {}
 
   document.querySelectorAll(".nav-item[data-tab]").forEach(el => el.classList.toggle("active", el.dataset.tab === tabId));
+  document.querySelectorAll(".nav-more-item[data-tab]").forEach(el => el.classList.toggle("active", el.dataset.tab === tabId));
   document.querySelectorAll(".mobile-bottom-item[data-tab]").forEach(el => el.classList.toggle("active", el.dataset.tab === tabId));
   document.querySelectorAll(".tab-panel").forEach(el => el.classList.toggle("active", el.id === "tab-" + tabId));
+  syncTopNavActiveState(tabId);
   servarrSyncSubnav();
   
   closeMobileMenu();
@@ -5263,6 +5847,9 @@ function switchTab(tabId) {
   if (tabId === "blocklist") loadBlocklist();
   if (tabId === "settings") loadAllSettings();
   if (tabId === "backup") loadBackups();
+  if (tabId === "design-studio") {
+    if (typeof initDesignStudio === "function") initDesignStudio();
+  }
 
   if (tabId === "logs") {
     const activeSub = targetSubTab || localStorage.getItem("aliasarr_last_logs_tab") || "audit";
@@ -5495,6 +6082,44 @@ function getTitleVariantsFromResult(r) {
   }
 
   return variants;
+}
+
+function getUtf8ByteLength(str) {
+  if (!str) return 0;
+  try {
+    return new TextEncoder().encode(str).length;
+  } catch (e) {
+    return (str || "").length * 2;
+  }
+}
+
+function findSafeWizardFolderName(r, selectedTitle) {
+  if (!selectedTitle) return "";
+  const byteLen = getUtf8ByteLength(selectedTitle);
+  if (byteLen <= 220) {
+    return formatShowTitleWithYear(selectedTitle, r ? r.year : null);
+  }
+  const variants = getTitleVariantsFromResult(r);
+  const yr = r ? r.year : null;
+  // 1. Короткие русские варианты <= 220 байт
+  const ruVariant = variants.find(v => v.langKey === "ru" && getUtf8ByteLength(v.title) <= 220);
+  if (ruVariant) return formatShowTitleWithYear(ruVariant.title, yr);
+
+  // 2. Официальные английские варианты <= 220 байт
+  const enVariant = variants.find(v => (v.langKey === "en" || v.langTag === "EN") && getUtf8ByteLength(v.title) <= 220);
+  if (enVariant) return formatShowTitleWithYear(enVariant.title, yr);
+
+  // 3. Оригинальные / Romaji <= 220 байт
+  const origVariant = variants.find(v => (v.langKey === "original" || v.langTag === "ORIG" || v.langTag === "JP") && getUtf8ByteLength(v.title) <= 220);
+  if (origVariant) return formatShowTitleWithYear(origVariant.title, yr);
+
+  // 4. Любой другой вариант <= 220 байт
+  const anyVariant = variants.find(v => getUtf8ByteLength(v.title) <= 220);
+  if (anyVariant) return formatShowTitleWithYear(anyVariant.title, yr);
+
+  // 5. Аккуратное усечение
+  const truncated = selectedTitle.slice(0, 100).trim();
+  return formatShowTitleWithYear(truncated, yr);
 }
 
 function getTitleVariantsFromShow(show) {
@@ -5946,6 +6571,27 @@ function selectWizardTitle(btn) {
   document.querySelectorAll("#wizard-title-lang-switcher .title-lang-chip").forEach(el => {
     el.classList.toggle("active", el.dataset.title === chosen);
   });
+  updateWizardFsWarningBanner();
+}
+
+function updateWizardFsWarningBanner() {
+  const r = WIZARD_STATE.selectedResult;
+  if (!r) return;
+  const banner = document.getElementById("wizard-fs-warning-banner");
+  if (!banner) return;
+  const currentTitle = WIZARD_STATE.selectedTitle || r.title || "";
+  const byteLen = getUtf8ByteLength(currentTitle);
+  if (byteLen > 220) {
+    const safeFolder = findSafeWizardFolderName(r, currentTitle);
+    const countEl = document.getElementById("wizard-fs-bytes-count");
+    const codeEl = document.getElementById("wizard-fs-folder-code");
+    if (countEl) countEl.textContent = byteLen;
+    if (codeEl) codeEl.textContent = safeFolder;
+    banner.style.display = "flex";
+    if (window.lucide) lucide.createIcons();
+  } else {
+    banner.style.display = "none";
+  }
 }
 
 async function loadWizardDetails(r) {
@@ -6221,7 +6867,7 @@ async function loadSystemAbout() {
 
     const isRu = CURRENT_LANG !== "en";
     const commitVal = info.commit || info.branch || 'main';
-    const versionVal = `v${escapeHtml(info.version || '3.7.0')} (${escapeHtml(commitVal)})`;
+    const versionVal = `v${escapeHtml(info.version || '4.0.1')} (${escapeHtml(commitVal)})`;
     const runtimeVal = escapeHtml(info.runtime || 'Docker');
     const pythonVal = escapeHtml(info.python_version || '3.11');
     const dbVal = `${escapeHtml(info.database_type || 'SQLite')}${info.database_version ? ` ${escapeHtml(info.database_version)}` : ''}${info.database_size_formatted ? ` (${info.database_size_formatted})` : ''}`;
@@ -6678,6 +7324,10 @@ let LIBRARY_SORT_DIRECTION = localStorage.getItem("aliasarr_library_sort_directi
 let LIBRARY_CATEGORY_FILTER = localStorage.getItem("aliasarr_library_cat") || "all";
 let LIBRARY_MONITOR_FILTER = localStorage.getItem("aliasarr_library_mon") || "all";
 let CACHED_COLLECTIONS = [];
+let COLLECTIONS_FILTER = localStorage.getItem("aliasarr_collections_filter") || "all";
+let COLLECTIONS_SORT = localStorage.getItem("aliasarr_collections_sort") || "title_asc";
+let LAST_FILTERED_COLLECTIONS = [];
+let LAST_FILTERED_SHOWS = [];
 
 function setLibraryCategory(category) {
   if (LIBRARY_CATEGORY_FILTER === category && category !== "all") {
@@ -6738,7 +7388,18 @@ function updateLibraryFilterButtons() {
   if (totalBadge) totalBadge.textContent = allShows.length;
 }
 
-let CURRENT_CARD_STYLE = localStorage.getItem("aliasarr_card_style") || "neoglass";
+function normalizeCardStyle(style) {
+  if (!style) return "neoglass";
+  const s = String(style).toLowerCase().trim();
+  if (s === "neo-glass" || s === "neoglass") return "neoglass";
+  if (s === "cinematic") return "cinematic";
+  if (s === "cyber" || s === "hud") return "cyber";
+  if (s === "minimal" || s === "flat") return "minimal";
+  if (s === "classic" || s === "legacy" || s === "standard") return "classic";
+  return "neoglass";
+}
+
+let CURRENT_CARD_STYLE = normalizeCardStyle(localStorage.getItem("aliasarr_card_style")) || "neoglass";
 let CURRENT_SEARCH_PROGRESS_STYLE = localStorage.getItem("aliasarr_search_progress_style") || "micropill";
 let savedSearchStyle = localStorage.getItem("aliasarr_search_layout_style") || "spotlight_bar";
 if (savedSearchStyle === "spotlight" || savedSearchStyle === "omni") savedSearchStyle = "spotlight_bar";
@@ -6748,7 +7409,8 @@ let CURRENT_SEARCH_LAYOUT_STYLE = savedSearchStyle;
 function openCardStyleModal() {
   const cardOptions = document.querySelectorAll("#card-style-modal .card-poster-styles-grid .card-style-option");
   cardOptions.forEach(opt => {
-    const isThis = opt.id === `card-style-opt-${CURRENT_CARD_STYLE}`;
+    const rawVal = opt.dataset.cardStyle || opt.id.replace("card-style-opt-", "");
+    const isThis = normalizeCardStyle(rawVal) === CURRENT_CARD_STYLE;
     opt.classList.toggle("active", isThis);
   });
 
@@ -6770,24 +7432,41 @@ function openCardStyleModal() {
 }
 
 function setCardStyle(style) {
-  if (!["neoglass", "cinematic", "classic"].includes(style)) return;
-  CURRENT_CARD_STYLE = style;
-  localStorage.setItem("aliasarr_card_style", style);
+  const norm = normalizeCardStyle(style);
+  CURRENT_CARD_STYLE = norm;
+  localStorage.setItem("aliasarr_card_style", norm);
+  if (typeof STUDIO_CURRENT_STATE !== "undefined") {
+    STUDIO_CURRENT_STATE.card_style = norm;
+  }
   
-  const options = document.querySelectorAll("#card-style-modal .card-poster-styles-grid .card-style-option");
+  const options = document.querySelectorAll("#card-style-modal .card-poster-styles-grid .card-style-option, .studio-card-poster-option");
   options.forEach(opt => {
-    const isThis = opt.id === `card-style-opt-${CURRENT_CARD_STYLE}`;
+    const rawVal = opt.dataset.cardStyle || opt.id.replace("card-style-opt-", "");
+    const isThis = normalizeCardStyle(rawVal) === CURRENT_CARD_STYLE;
     opt.classList.toggle("active", isThis);
+  });
+
+  const studioToggleBtns = document.querySelectorAll("#studio-card-style-toggle .studio-toggle-btn");
+  studioToggleBtns.forEach(btn => {
+    const btnVal = normalizeCardStyle(btn.dataset.value);
+    btn.classList.toggle("active", btnVal === CURRENT_CARD_STYLE);
   });
 
   const grid = document.getElementById("shows-grid");
   if (grid) {
-    grid.classList.remove("card-style-neoglass", "card-style-cinematic", "card-style-classic");
+    grid.classList.remove("card-style-neoglass", "card-style-cinematic", "card-style-classic", "card-style-cyber", "card-style-minimal");
     grid.classList.add(`card-style-${CURRENT_CARD_STYLE}`);
   }
 
   if (typeof renderLibrary === "function") {
     renderLibrary();
+  }
+
+  const isStudioOpen = document.getElementById("tab-design-studio") && document.getElementById("tab-design-studio").classList.contains("active");
+  if (isStudioOpen && typeof setStudioPreviewMode === "function") {
+    setStudioPreviewMode("card");
+  } else if (typeof renderStudioPreviewCanvas === "function") {
+    renderStudioPreviewCanvas();
   }
 }
 
@@ -6796,13 +7475,20 @@ function setSearchProgressStyle(style) {
   CURRENT_SEARCH_PROGRESS_STYLE = style;
   try { localStorage.setItem("aliasarr_search_progress_style", style); } catch (e) {}
 
-  const searchOptions = document.querySelectorAll("#card-style-modal .search-progress-styles-grid .card-style-option, #card-style-modal .search-styles-grid .card-style-option");
+  const searchOptions = document.querySelectorAll("#card-style-modal .search-progress-styles-grid .card-style-option, #card-style-modal .search-styles-grid .card-style-option, .studio-search-progress-option");
   searchOptions.forEach(opt => {
-    const isThis = opt.id === `search-style-opt-${CURRENT_SEARCH_PROGRESS_STYLE}`;
+    const isThis = opt.id === `search-style-opt-${CURRENT_SEARCH_PROGRESS_STYLE}` || opt.dataset.searchProgress === CURRENT_SEARCH_PROGRESS_STYLE;
     opt.classList.toggle("active", isThis);
   });
 
   refreshCurrentModalSearchStatus();
+
+  const isStudioOpen = document.getElementById("tab-design-studio") && document.getElementById("tab-design-studio").classList.contains("active");
+  if (isStudioOpen && typeof setStudioPreviewMode === "function") {
+    setStudioPreviewMode("search");
+  } else if (typeof renderStudioPreviewCanvas === "function") {
+    renderStudioPreviewCanvas();
+  }
 }
 
 function setSearchLayoutStyle(style) {
@@ -6810,13 +7496,20 @@ function setSearchLayoutStyle(style) {
   CURRENT_SEARCH_LAYOUT_STYLE = style;
   try { localStorage.setItem("aliasarr_search_layout_style", style); } catch (e) {}
 
-  const layoutOptions = document.querySelectorAll("#card-style-modal .search-layout-styles-grid .card-style-option");
+  const layoutOptions = document.querySelectorAll("#card-style-modal .search-layout-styles-grid .card-style-option, .studio-search-layout-option");
   layoutOptions.forEach(opt => {
-    const isThis = opt.id === `search-layout-opt-${CURRENT_SEARCH_LAYOUT_STYLE}`;
+    const isThis = opt.id === `search-layout-opt-${CURRENT_SEARCH_LAYOUT_STYLE}` || opt.dataset.searchLayout === CURRENT_SEARCH_LAYOUT_STYLE;
     opt.classList.toggle("active", isThis);
   });
 
   applySearchLayoutStyle();
+
+  const isStudioOpen = document.getElementById("tab-design-studio") && document.getElementById("tab-design-studio").classList.contains("active");
+  if (isStudioOpen && typeof setStudioPreviewMode === "function") {
+    setStudioPreviewMode("search");
+  } else if (typeof renderStudioPreviewCanvas === "function") {
+    renderStudioPreviewCanvas();
+  }
 }
 
 function applySearchLayoutStyle() {
@@ -6918,6 +7611,8 @@ function openSpotlightCommandPalette() {
   if (!modal) return;
 
   modal.classList.add("open");
+  MODAL_STACK = MODAL_STACK.filter(m => m !== "spotlight-modal");
+  MODAL_STACK.push("spotlight-modal");
   const input = document.getElementById("spotlight-search-input");
   if (input) {
     input.value = "";
@@ -6954,6 +7649,7 @@ function closeSpotlightCommandPalette() {
   if (modal) {
     modal.classList.remove("open");
   }
+  MODAL_STACK = MODAL_STACK.filter(m => m !== "spotlight-modal");
 }
 
 function onSpotlightBackdropClick(e) {
@@ -6962,7 +7658,13 @@ function onSpotlightBackdropClick(e) {
   }
 }
 
+let spotlightSearchDebounceTimer = null;
+
 function clearSpotlightSearch() {
+  if (spotlightSearchDebounceTimer) {
+    clearTimeout(spotlightSearchDebounceTimer);
+    spotlightSearchDebounceTimer = null;
+  }
   const input = document.getElementById("spotlight-search-input");
   if (input) {
     input.value = "";
@@ -6980,7 +7682,13 @@ function onSpotlightSearchInput() {
   if (clearBtn) {
     clearBtn.style.display = q.length > 0 ? "flex" : "none";
   }
-  renderSpotlightInitialOrFiltered(q);
+  if (spotlightSearchDebounceTimer) {
+    clearTimeout(spotlightSearchDebounceTimer);
+  }
+  spotlightSearchDebounceTimer = setTimeout(() => {
+    spotlightSearchDebounceTimer = null;
+    renderSpotlightInitialOrFiltered(q);
+  }, 120);
 }
 
 function renderSpotlightInitialOrFiltered(query = "") {
@@ -7075,13 +7783,13 @@ function renderSpotlightInitialOrFiltered(query = "") {
 
       let matchedTag = "";
       if (item.matchedAlias) {
-        matchedTag = `<span class="spotlight-alias-match"><i data-lucide="sparkles" class="ico-xxs"></i> ${escapeHtml(item.matchedAlias)}</span>`;
+        matchedTag = `<span class="spotlight-alias-match"><i data-lucide="tag" class="ico-xxs"></i> ${escapeHtml(item.matchedAlias)}</span>`;
       }
 
       html += `
         <div class="spotlight-result-item ${isSelected ? 'active' : ''}" data-index="${idx}" onclick="selectSpotlightItem(${idx})">
           <div class="spotlight-item-poster-wrap">
-            <img class="spotlight-item-poster" src="${escapeHtml(posterUrl)}" alt="${title}" loading="lazy" onerror="this.onerror=null; this.src='/static/img/no-poster.png';">
+            <img class="spotlight-item-poster" src="${escapeHtml(posterUrl)}" alt="${title}" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='/static/img/no-poster.png';">
           </div>
           <div class="spotlight-item-info">
             <div class="spotlight-item-title-row">
@@ -7109,7 +7817,7 @@ function renderSpotlightInitialOrFiltered(query = "") {
       html += `
         <div class="spotlight-result-item ${isSelected ? 'active' : ''}" data-index="${idx}" onclick="selectSpotlightItem(${idx})">
           <div class="spotlight-item-poster-wrap">
-            <img class="spotlight-item-poster" src="${escapeHtml(posterUrl)}" alt="${title}" loading="lazy" onerror="this.onerror=null; this.src='/static/img/no-poster.png';">
+            <img class="spotlight-item-poster" src="${escapeHtml(posterUrl)}" alt="${title}" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='/static/img/no-poster.png';">
           </div>
           <div class="spotlight-item-info">
             <div class="spotlight-item-title-row">
@@ -7129,7 +7837,7 @@ function renderSpotlightInitialOrFiltered(query = "") {
   });
 
   listEl.innerHTML = html;
-  if (window.lucide) lucide.createIcons();
+  if (window.lucide) lucide.createIcons({ root: listEl });
 }
 
 function onSpotlightKeyDown(e) {
@@ -7222,9 +7930,9 @@ function applyPosterOptions() {
 let CURRENT_COLLECTIONS_CARD_STYLE = localStorage.getItem("aliasarr_collections_card_style") || "classic";
 
 function openCollectionsCardStyleModal() {
-  const options = document.querySelectorAll("#collections-card-style-modal .card-style-option");
+  const options = document.querySelectorAll("#collections-card-style-modal .card-style-option, .studio-card-coll-option");
   options.forEach(opt => {
-    const isThis = opt.id === `coll-card-style-opt-${CURRENT_COLLECTIONS_CARD_STYLE}`;
+    const isThis = opt.id === `coll-card-style-opt-${CURRENT_COLLECTIONS_CARD_STYLE}` || opt.dataset.collCardStyle === CURRENT_COLLECTIONS_CARD_STYLE;
     opt.classList.toggle("active", isThis);
   });
   openModal("collections-card-style-modal");
@@ -7236,9 +7944,9 @@ function setCollectionsCardStyle(style) {
   CURRENT_COLLECTIONS_CARD_STYLE = style;
   localStorage.setItem("aliasarr_collections_card_style", style);
   
-  const options = document.querySelectorAll("#collections-card-style-modal .card-style-option");
+  const options = document.querySelectorAll("#collections-card-style-modal .card-style-option, .studio-card-coll-option");
   options.forEach(opt => {
-    const isThis = opt.id === `coll-card-style-opt-${CURRENT_COLLECTIONS_CARD_STYLE}`;
+    const isThis = opt.id === `coll-card-style-opt-${CURRENT_COLLECTIONS_CARD_STYLE}` || opt.dataset.collCardStyle === CURRENT_COLLECTIONS_CARD_STYLE;
     opt.classList.toggle("active", isThis);
   });
 
@@ -7249,6 +7957,13 @@ function setCollectionsCardStyle(style) {
   }
 
   renderCollectionsView();
+
+  const isStudioOpen = document.getElementById("tab-design-studio") && document.getElementById("tab-design-studio").classList.contains("active");
+  if (isStudioOpen && typeof setStudioPreviewMode === "function") {
+    setStudioPreviewMode("collections");
+  } else if (typeof renderStudioPreviewCanvas === "function") {
+    renderStudioPreviewCanvas();
+  }
 }
 
 let COLLECTIONS_POSTER_OPTIONS = {
@@ -7647,13 +8362,21 @@ function qualityProfileName(id) {
   return qp ? qp.name : (id ? `Профиль #${id}` : t("common.any_quality"));
 }
 
+let librarySearchDebounceTimer = null;
+
 function onLibrarySearchInput() {
   const searchInput = document.getElementById("library-search");
   const clearBtn = document.getElementById("library-search-clear");
   if (clearBtn) {
     clearBtn.style.display = (searchInput && searchInput.value.length > 0) ? "inline-flex" : "none";
   }
-  renderLibrary();
+  if (librarySearchDebounceTimer) {
+    clearTimeout(librarySearchDebounceTimer);
+  }
+  librarySearchDebounceTimer = setTimeout(() => {
+    librarySearchDebounceTimer = null;
+    renderLibrary();
+  }, 150);
 }
 
 function onLibrarySearchKeyDown(event) {
@@ -7664,6 +8387,10 @@ function onLibrarySearchKeyDown(event) {
 }
 
 function clearLibrarySearch() {
+  if (librarySearchDebounceTimer) {
+    clearTimeout(librarySearchDebounceTimer);
+    librarySearchDebounceTimer = null;
+  }
   const searchInput = document.getElementById("library-search");
   if (searchInput) {
     searchInput.value = "";
@@ -7736,6 +8463,7 @@ function renderLibrary() {
   }
 
   shows = sortLibraryShows(shows);
+  LAST_FILTERED_SHOWS = shows;
 
   if (!CACHED_SHOWS.length) {
     if (grid) grid.innerHTML = "";
@@ -7762,7 +8490,7 @@ function renderLibrary() {
       grid.className = "shows-grid size-" + POSTER_OPTIONS.size + " card-style-" + CURRENT_CARD_STYLE + (LIBRARY_BULK_MODE ? " bulk-mode-active" : "");
       grid.innerHTML = shows.map(renderShowCard).join("");
       shows.forEach(s => document.getElementById("show-card-" + s.id)?.addEventListener("click", (e) => onShowCardClick(s.id, e)));
-      if (window.lucide) lucide.createIcons();
+      if (window.lucide) lucide.createIcons({ root: grid });
     }
   } else if (LIBRARY_VIEW_MODE === "table") {
     const tbody = document.getElementById("shows-table-body");
@@ -7770,14 +8498,14 @@ function renderLibrary() {
       if (tableWrap) tableWrap.classList.toggle("bulk-mode-active", LIBRARY_BULK_MODE);
       tbody.innerHTML = shows.map(renderShowTableRow).join("");
       shows.forEach(s => document.getElementById("show-row-" + s.id)?.addEventListener("click", (e) => onShowRowClick(s.id, e)));
-      if (window.lucide) lucide.createIcons();
+      if (window.lucide) lucide.createIcons({ root: tbody });
     }
   } else {
     if (overviewWrap) {
       overviewWrap.className = "shows-overview size-" + (POSTER_OPTIONS.size || "medium") + " card-style-" + CURRENT_CARD_STYLE + (LIBRARY_BULK_MODE ? " bulk-mode-active" : "");
       overviewWrap.innerHTML = shows.map(renderShowOverviewRow).join("");
       shows.forEach(s => document.getElementById("show-overview-" + s.id)?.addEventListener("click", (e) => onShowOverviewClick(s.id, e)));
-      if (window.lucide) lucide.createIcons();
+      if (window.lucide) lucide.createIcons({ root: overviewWrap });
     }
   }
   buildAlphabetIndex(shows);
@@ -7797,16 +8525,28 @@ async function loadCollections(force = false) {
   }
 }
 
+let collectionsSearchDebounceTimer = null;
+
 function onCollectionsSearchInput() {
   const searchInput = document.getElementById("collections-search");
   const clearBtn = document.getElementById("collections-search-clear");
   if (clearBtn) {
     clearBtn.style.display = (searchInput && searchInput.value.length > 0) ? "inline-flex" : "none";
   }
-  renderCollectionsView();
+  if (collectionsSearchDebounceTimer) {
+    clearTimeout(collectionsSearchDebounceTimer);
+  }
+  collectionsSearchDebounceTimer = setTimeout(() => {
+    collectionsSearchDebounceTimer = null;
+    renderCollectionsView();
+  }, 150);
 }
 
 function clearCollectionsSearch() {
+  if (collectionsSearchDebounceTimer) {
+    clearTimeout(collectionsSearchDebounceTimer);
+    collectionsSearchDebounceTimer = null;
+  }
   const searchInput = document.getElementById("collections-search");
   if (searchInput) {
     searchInput.value = "";
@@ -7831,6 +8571,24 @@ async function refreshAllCollections() {
   }
 }
 
+function selectCollectionsFilter(filterKey) {
+  COLLECTIONS_FILTER = filterKey || "all";
+  try { localStorage.setItem("aliasarr_collections_filter", COLLECTIONS_FILTER); } catch (e) {}
+  const container = document.getElementById("collections-filter-control");
+  if (container) {
+    container.querySelectorAll(".segmented-capsule-btn").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.filter === COLLECTIONS_FILTER);
+    });
+  }
+  renderCollectionsView();
+}
+
+function onCollectionsSortChange(sortVal) {
+  COLLECTIONS_SORT = sortVal || "title_asc";
+  try { localStorage.setItem("aliasarr_collections_sort", COLLECTIONS_SORT); } catch (e) {}
+  renderCollectionsView();
+}
+
 async function renderCollectionsView(query = "", force = false) {
   const collectionsGrid = document.getElementById("collections-grid");
   if (!collectionsGrid) return;
@@ -7848,8 +8606,83 @@ async function renderCollectionsView(query = "", force = false) {
   }
 
   const collections = await loadCollections(force);
-  let filtered = collections || [];
+  const allColls = collections || [];
 
+  // Update stats summary counter and filter counts
+  const totalSagas = allColls.length;
+  let completeCount = 0;
+  let incompleteCount = 0;
+  let monitoredCount = 0;
+  let missingPartsTotal = 0;
+
+  allColls.forEach(c => {
+    const totalParts = c.parts_count || c.shows_count || 0;
+    const downloaded = c.downloaded_count || 0;
+    const missing = c.missing_count !== undefined ? c.missing_count : Math.max(0, totalParts - downloaded);
+    const isComplete = missing === 0 && (totalParts === 0 || downloaded >= totalParts);
+    if (isComplete) completeCount++;
+    else incompleteCount++;
+    if (c.monitored) monitoredCount++;
+    missingPartsTotal += missing;
+  });
+
+  const statsCounterEl = document.getElementById("collections-stats-counter");
+  if (statsCounterEl) {
+    if (totalSagas > 0) {
+      statsCounterEl.textContent = CURRENT_LANG === "en"
+        ? `• ${totalSagas} sagas • ${completeCount} complete • ${missingPartsTotal} missing`
+        : `• ${totalSagas} саг • ${completeCount} собрано • ${missingPartsTotal} не хватает`;
+    } else {
+      statsCounterEl.textContent = "";
+    }
+  }
+
+  // Update badges on segmented filter control
+  const cAll = document.getElementById("coll-filter-count-all");
+  const cInc = document.getElementById("coll-filter-count-incomplete");
+  const cComp = document.getElementById("coll-filter-count-complete");
+  const cMon = document.getElementById("coll-filter-count-monitored");
+  if (cAll) cAll.textContent = totalSagas;
+  if (cInc) cInc.textContent = incompleteCount;
+  if (cComp) cComp.textContent = completeCount;
+  if (cMon) cMon.textContent = monitoredCount;
+
+  // Sync active state on segmented filter buttons
+  const filterControl = document.getElementById("collections-filter-control");
+  if (filterControl) {
+    filterControl.querySelectorAll(".segmented-capsule-btn").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.filter === COLLECTIONS_FILTER);
+    });
+  }
+
+  // Sync sort select
+  const sortSelect = document.getElementById("collections-sort-select");
+  if (sortSelect && sortSelect.value !== COLLECTIONS_SORT) {
+    sortSelect.value = COLLECTIONS_SORT;
+  }
+
+  let filtered = allColls;
+
+  // 1. Filter by chip
+  if (COLLECTIONS_FILTER === "incomplete") {
+    filtered = filtered.filter(c => {
+      const totalParts = c.parts_count || c.shows_count || 0;
+      const downloaded = c.downloaded_count || 0;
+      const missing = c.missing_count !== undefined ? c.missing_count : Math.max(0, totalParts - downloaded);
+      return missing > 0 || (totalParts > 0 && downloaded < totalParts);
+    });
+  } else if (COLLECTIONS_FILTER === "complete") {
+    filtered = filtered.filter(c => {
+      const totalParts = c.parts_count || c.shows_count || 0;
+      const downloaded = c.downloaded_count || 0;
+      const missing = c.missing_count !== undefined ? c.missing_count : Math.max(0, totalParts - downloaded);
+      return missing === 0 && (totalParts === 0 || downloaded >= totalParts);
+    });
+  } else if (COLLECTIONS_FILTER === "monitored") {
+    filtered = filtered.filter(c => !!c.monitored);
+  }
+
+  // 2. Search query filter
   if (q) {
     filtered = filtered.filter(c => {
       const dispTitle = getCollectionDisplayTitle(c);
@@ -7858,6 +8691,39 @@ async function renderCollectionsView(query = "", force = false) {
         (c.overview && c.overview.toLowerCase().includes(q));
     });
   }
+
+  // 3. Sorting
+  filtered = [...filtered].sort((a, b) => {
+    const titleA = (getCollectionDisplayTitle(a) || a.title || "").toLowerCase();
+    const titleB = (getCollectionDisplayTitle(b) || b.title || "").toLowerCase();
+    const partsA = a.parts_count || a.shows_count || 0;
+    const partsB = b.parts_count || b.shows_count || 0;
+    const dlA = a.downloaded_count || 0;
+    const dlB = b.downloaded_count || 0;
+    const pctA = partsA > 0 ? (dlA / partsA) : 0;
+    const pctB = partsB > 0 ? (dlB / partsB) : 0;
+    const missingA = a.missing_count !== undefined ? a.missing_count : Math.max(0, partsA - dlA);
+    const missingB = b.missing_count !== undefined ? b.missing_count : Math.max(0, partsB - dlB);
+
+    switch (COLLECTIONS_SORT) {
+      case "title_desc":
+        return titleB.localeCompare(titleA, "ru");
+      case "progress_desc":
+        if (pctB !== pctA) return pctB - pctA;
+        return titleA.localeCompare(titleB, "ru");
+      case "parts_desc":
+        if (partsB !== partsA) return partsB - partsA;
+        return titleA.localeCompare(titleB, "ru");
+      case "missing_desc":
+        if (missingB !== missingA) return missingB - missingA;
+        return titleA.localeCompare(titleB, "ru");
+      case "title_asc":
+      default:
+        return titleA.localeCompare(titleB, "ru");
+    }
+  });
+
+  LAST_FILTERED_COLLECTIONS = filtered;
 
   const alphaIndex = document.getElementById("collections-alphabet-index");
 
@@ -7871,14 +8737,14 @@ async function renderCollectionsView(query = "", force = false) {
         <p style="max-width: 500px; margin: 8px auto; color: var(--text-muted); font-size: 13.5px; line-height: 1.5;">${t("collections.empty_desc")}</p>
       </div>
     `;
-    if (window.lucide) lucide.createIcons();
+    if (window.lucide) lucide.createIcons({ root: collectionsGrid });
     return;
   }
 
   collectionsGrid.className = "shows-grid collections-grid size-" + (COLLECTIONS_POSTER_OPTIONS.size || "large") + " card-style-" + CURRENT_COLLECTIONS_CARD_STYLE;
   collectionsGrid.innerHTML = filtered.map(renderCollectionCard).join("");
   buildAlphabetIndex(filtered, "collections-alphabet-index");
-  if (window.lucide) lucide.createIcons();
+  if (window.lucide) lucide.createIcons({ root: collectionsGrid });
 }
 
 function renderCollectionCard(coll) {
@@ -8058,8 +8924,111 @@ function renderCollectionCard(coll) {
 
 let CURRENT_COLLECTION_ID = null;
 
+function getActiveCollectionsList() {
+  if (Array.isArray(LAST_FILTERED_COLLECTIONS) && LAST_FILTERED_COLLECTIONS.length > 0) {
+    return LAST_FILTERED_COLLECTIONS;
+  }
+  return Array.isArray(CACHED_COLLECTIONS) ? CACHED_COLLECTIONS : [];
+}
+
+function updateCollectionModalNavButtons(currId) {
+  const prevBtn = document.getElementById("collection-modal-prev-btn");
+  const nextBtn = document.getElementById("collection-modal-next-btn");
+  if (!prevBtn || !nextBtn) return;
+  const list = getActiveCollectionsList();
+  if (!list.length || list.length <= 1) {
+    prevBtn.style.display = "none";
+    nextBtn.style.display = "none";
+    return;
+  }
+  prevBtn.style.display = "inline-flex";
+  nextBtn.style.display = "inline-flex";
+
+  const idx = list.findIndex(c => c.id === currId);
+  if (idx !== -1) {
+    const prevIdx = (idx - 1 + list.length) % list.length;
+    const nextIdx = (idx + 1) % list.length;
+    const prevTitle = getCollectionDisplayTitle(list[prevIdx]) || list[prevIdx].title || "";
+    const nextTitle = getCollectionDisplayTitle(list[nextIdx]) || list[nextIdx].title || "";
+    prevBtn.title = (CURRENT_LANG === "en" ? `Previous: ${prevTitle} (←)` : `Предыдущая: ${prevTitle} (←)`);
+    nextBtn.title = (CURRENT_LANG === "en" ? `Next: ${nextTitle} (→)` : `Следующая: ${nextTitle} (→)`);
+  }
+}
+
+function navigateCollectionModal(delta) {
+  const list = getActiveCollectionsList();
+  if (!list || list.length <= 1) return;
+  const idx = list.findIndex(c => c.id === CURRENT_COLLECTION_ID);
+  if (idx === -1) return;
+  const newIdx = (idx + delta + list.length) % list.length;
+  const target = list[newIdx];
+  if (target && target.id) {
+    openCollectionModal(target.id);
+  }
+}
+
+async function toggleCollectionMonitored(collId, el) {
+  if (!hasPermission("manage_library")) return;
+  const collInCache = (CACHED_COLLECTIONS || []).find(c => c.id === collId);
+  const currentVal = collInCache ? !!collInCache.monitored : (el && el.classList.contains("is-monitored"));
+  const newVal = !currentVal;
+  if (el) {
+    el.style.opacity = "0.6";
+    el.style.pointerEvents = "none";
+  }
+  try {
+    await api(`/api/v1/collections/${collId}`, {
+      method: "PUT",
+      body: JSON.stringify({ monitored: newVal })
+    });
+    if (collInCache) collInCache.monitored = newVal;
+    toast(newVal
+      ? (CURRENT_LANG === "en" ? "Franchise set to monitored" : "Сага переведена в отслеживаемые")
+      : (CURRENT_LANG === "en" ? "Franchise unmonitored" : "Мониторинг саги отключен"),
+      "info"
+    );
+    await openCollectionModal(collId);
+    if (typeof CURRENT_TAB !== "undefined" && CURRENT_TAB === "collections") {
+      renderCollectionsView();
+    }
+  } catch (err) {
+    toast((CURRENT_LANG === "en" ? "Failed to update monitored state: " : "Ошибка обновления мониторинга: ") + err.message, "danger");
+    if (el) {
+      el.style.opacity = "";
+      el.style.pointerEvents = "";
+    }
+  }
+}
+
+async function searchMissingCollectionMovies(collId, btnEl) {
+  if (!hasPermission("manage_library")) return;
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.innerHTML = `<i data-lucide="loader-2" class="status-pill-spin ico-xs"></i> <span>${CURRENT_LANG === 'en' ? 'Searching...' : 'Поиск...'}</span>`;
+    if (window.lucide) lucide.createIcons();
+  }
+  try {
+    const res = await api(`/api/v1/collections/${collId}/search-missing`, { method: "POST" });
+    const count = res.missing_count || 0;
+    toast(CURRENT_LANG === "en"
+      ? `Automated search launched for ${count} movies`
+      : `Запущен автопоиск для ${count} нескачанных фильмов`,
+      "success"
+    );
+  } catch (err) {
+    toast((CURRENT_LANG === "en" ? "Search failed: " : "Ошибка поиска: ") + err.message, "danger");
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.innerHTML = `<i data-lucide="search" class="ico-xs"></i> <span>${CURRENT_LANG === 'en' ? 'Search files' : 'Искать файлы'}</span>`;
+      if (window.lucide) lucide.createIcons();
+    }
+  }
+}
+
 async function openCollectionModal(collectionId) {
   CURRENT_COLLECTION_ID = collectionId;
+  updateCollectionModalNavButtons(collectionId);
   const content = document.getElementById("collection-modal-content");
   if (!content) return;
   content.innerHTML = renderRaysLoaderHtml(
@@ -8082,49 +9051,67 @@ async function openCollectionModal(collectionId) {
 
     const parts = coll.franchise_parts || [];
     const missingCount = coll.missing_count !== undefined ? coll.missing_count : parts.filter(p => !p.in_library).length;
+    const undownloadedInLib = parts.filter(p => p.in_library && !p.is_downloaded).length;
     const canManageLib = hasPermission("manage_library");
     const effectiveQpId = coll.quality_profile_id || (coll.shows && coll.shows.find(s => s.quality_profile_id)?.quality_profile_id) || (CACHED_QUALITY_PROFILES && CACHED_QUALITY_PROFILES[0]?.id) || null;
 
+    // Saga metadata statistics
+    const years = parts.map(p => Number(p.year)).filter(y => y && !isNaN(y) && y > 1880 && y < 2100);
+    const minYear = years.length ? Math.min(...years) : null;
+    const maxYear = years.length ? Math.max(...years) : null;
+    const yearRange = minYear ? (minYear === maxYear ? String(minYear) : `${minYear} – ${maxYear}`) : "";
+
+    const ratings = parts.map(p => Number(p.rating)).filter(r => r !== null && r !== undefined && !isNaN(r) && r > 0);
+    const avgRating = ratings.length ? (ratings.reduce((acc, val) => acc + val, 0) / ratings.length).toFixed(1) : null;
+
+    const totalParts = parts.length || coll.shows_count || 0;
+    const inLibCount = parts.filter(p => p.in_library).length || coll.shows_count || 0;
+    const progressPct = totalParts > 0 ? Math.round((inLibCount / totalParts) * 100) : 100;
+    const isComplete = missingCount === 0;
+
     content.innerHTML = `
       <div class="collection-hero">
-        <div class="collection-hero-backdrop" ${backdropStyle}></div>
+        <div class="collection-hero-backdrop-wrap">
+          <div class="collection-hero-backdrop" ${backdropStyle}></div>
+          <div class="collection-hero-gradient"></div>
+        </div>
         <div class="collection-hero-content">
-          <div class="collection-hero-poster-wrap">
-            ${coll.poster_url ? `<div class="collection-hero-poster-ambient" ${posterStyle}></div>` : ""}
-            <div class="collection-hero-poster" ${posterStyle}>
-              ${coll.poster_url ? "" : `<div style="height:100%;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;color:var(--text-muted);"><i data-lucide="boxes"></i></div>`}
+          <div class="collection-hero-poster-col">
+            <div class="collection-hero-poster-wrap">
+              ${coll.poster_url ? `<div class="collection-hero-poster-ambient" ${posterStyle}></div>` : ""}
+              <div class="collection-hero-poster" ${posterStyle}>
+                ${coll.poster_url ? "" : `<div style="height:100%;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;color:var(--text-muted);"><i data-lucide="boxes"></i></div>`}
+              </div>
             </div>
           </div>
           <div class="collection-hero-meta">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+            <div class="collection-hero-title-row">
               <div style="flex: 1; min-width: 200px;">
-                <h2 class="collection-hero-title" style="margin-bottom: 2px;">${escapeHtml(coll.title)}</h2>
+                <h2 class="collection-hero-title" style="margin-bottom: 4px;">${escapeHtml(coll.title)}</h2>
                 ${renderCollectionTitleLangSwitcher(coll, canManageLib)}
-              </div>
-              <div style="display:flex; align-items:center; gap:8px;">
-                ${canManageLib && coll.tmdb_collection_id ? `
-                  <button class="btn btn-secondary btn-small" id="btn-refresh-collection-${coll.id}" onclick="refreshCollectionMetadata(${coll.id}, this)" title="${CURRENT_LANG === 'en' ? 'Refresh franchise metadata from TMDb' : 'Обновить метаданные саги из TMDb'}">
-                    <i data-lucide="refresh-cw" class="ico-xs"></i>
-                    <span>${CURRENT_LANG === 'en' ? 'Refresh' : 'Обновить'}</span>
-                  </button>
-                ` : ""}
-                ${canManageLib && missingCount > 0 ? `
-                  <button class="btn btn-primary btn-small" id="btn-import-missing-${coll.id}" onclick="importMissingFranchiseMovies(${coll.id}, this)">
-                    <i data-lucide="download-cloud" class="ico-xs"></i>
-                    <span>${t("collection.btn_import_missing")} (${missingCount})</span>
-                  </button>
-                ` : ""}
               </div>
             </div>
             <div class="show-hero-meta-bar" style="margin: 0; align-items:center; flex-wrap:wrap; gap:8px;">
+              ${yearRange ? `<span class="meta-pill mono"><i data-lucide="calendar" class="ico-xxs"></i> ${yearRange}</span>` : ""}
+              ${avgRating ? `<span class="meta-pill meta-pill-rating"><i data-lucide="award" class="ico-xxs"></i> ${avgRating}</span>` : ""}
               <span class="meta-pill mono meta-pill-in-lib"><i data-lucide="film" class="ico-xs"></i> ${coll.shows_count} ${t("collection.in_library")}</span>
               ${missingCount > 0 ? `<span class="meta-pill mono text-warning"><i data-lucide="circle-dashed" class="ico-xs"></i> ${missingCount} ${t("collection.missing")}</span>` : `<span class="meta-pill meta-pill-status status-complete"><i data-lucide="check-circle-2" class="ico-xs"></i> <span>${CURRENT_LANG === 'en' ? 'Collection Complete' : 'Коллекция собрана'}</span></span>`}
               ${canManageLib ? `
-                <div style="display:inline-flex; align-items:center; gap:6px; margin-left:auto;">
-                  <span style="font-size:11.5px; color:var(--text-muted); font-weight:500;">
-                    <i data-lucide="sliders" class="ico-xxs"></i> ${t("collection.quality_profile")}:
-                  </span>
-                  <select class="input input-small" id="collection-quality-profile-select" style="padding: 2px 8px; font-size: 11.5px; height: 26px; border-radius: 6px; width: auto; background: var(--panel-alt);" onchange="onCollectionQualityProfileChange(${coll.id}, this.value)">
+                <span class="meta-pill meta-pill-monitored ${coll.monitored ? 'is-monitored' : 'is-unmonitored'}" onclick="toggleCollectionMonitored(${coll.id}, this)" title="${CURRENT_LANG === 'en' ? 'Click to toggle franchise monitoring' : 'Нажмите, чтобы переключить отслеживание саги'}">
+                  <i data-lucide="${coll.monitored ? 'bookmark-check' : 'bookmark-minus'}" class="ico-xxs"></i>
+                  <span>${coll.monitored ? (CURRENT_LANG === 'en' ? 'Monitored' : 'Отслеживается') : (CURRENT_LANG === 'en' ? 'Unmonitored' : 'Не отслеживается')}</span>
+                </span>
+              ` : `
+                <span class="meta-pill mono ${coll.monitored ? 'text-teal' : 'text-muted'}">
+                  <i data-lucide="${coll.monitored ? 'bookmark-check' : 'bookmark-minus'}" class="ico-xxs"></i>
+                  <span>${coll.monitored ? (CURRENT_LANG === 'en' ? 'Monitored' : 'Отслеживается') : (CURRENT_LANG === 'en' ? 'Unmonitored' : 'Не отслеживается')}</span>
+                </span>
+              `}
+              ${canManageLib ? `
+                <div class="meta-pill meta-pill-quality-profile" title="${t("collection.quality_profile")}">
+                  <i data-lucide="sliders" class="ico-xxs text-teal"></i>
+                  <span class="meta-pill-qp-label">${t("collection.quality_profile")}:</span>
+                  <select class="meta-pill-qp-select" id="collection-quality-profile-select" onchange="onCollectionQualityProfileChange(${coll.id}, this.value)">
                     <option value="">${t("common.any_quality")}</option>
                     ${(CACHED_QUALITY_PROFILES || []).map(qp => `
                       <option value="${qp.id}" ${qp.id === effectiveQpId ? "selected" : ""}>${escapeHtml(qp.name)}</option>
@@ -8132,15 +9119,41 @@ async function openCollectionModal(collectionId) {
                   </select>
                 </div>
               ` : `
-                <span class="meta-pill mono" style="margin-left:auto;" title="${t("collection.quality_profile")}"><i data-lucide="sliders" class="ico-xxs"></i> ${qualityProfileName(coll.quality_profile_id || effectiveQpId)}</span>
+                <span class="meta-pill mono meta-pill-quality-profile" title="${t("collection.quality_profile")}">
+                  <i data-lucide="sliders" class="ico-xxs text-teal"></i>
+                  <span class="meta-pill-qp-label">${t("collection.quality_profile")}:</span>
+                  <span style="color:#f8fafc; font-weight:600;">${qualityProfileName(coll.quality_profile_id || effectiveQpId)}</span>
+                </span>
               `}
             </div>
             ${coll.overview ? `<p class="collection-hero-overview">${escapeHtml(coll.overview)}</p>` : ""}
+            ${canManageLib && (coll.tmdb_collection_id || missingCount > 0 || undownloadedInLib > 0) ? `
+              <div class="collection-hero-actions-bar">
+                ${coll.tmdb_collection_id ? `
+                  <button class="btn btn-secondary" id="btn-refresh-collection-${coll.id}" onclick="refreshCollectionMetadata(${coll.id}, this)" title="${CURRENT_LANG === 'en' ? 'Refresh franchise metadata from TMDb' : 'Обновить метаданные саги из TMDb'}">
+                    <i data-lucide="refresh-cw" class="ico-xs"></i>
+                    <span>${CURRENT_LANG === 'en' ? 'Refresh saga' : 'Обновить сагу'}</span>
+                  </button>
+                ` : ""}
+                ${missingCount > 0 ? `
+                  <button class="btn btn-primary" id="btn-import-missing-${coll.id}" onclick="importMissingFranchiseMovies(${coll.id}, this)" title="${CURRENT_LANG === 'en' ? 'Add missing movies from TMDb to library' : 'Добавить недостающие фильмы саги в медиатеку'}">
+                    <i data-lucide="download-cloud" class="ico-xs"></i>
+                    <span>${CURRENT_LANG === 'en' ? `Add missing movies (${missingCount})` : `Добавить недостающие фильмы (${missingCount})`}</span>
+                  </button>
+                ` : ""}
+                ${undownloadedInLib > 0 ? `
+                  <button class="btn btn-secondary" id="btn-search-missing-${coll.id}" onclick="searchMissingCollectionMovies(${coll.id}, this)" title="${CURRENT_LANG === 'en' ? 'Trigger automated search for movies missing on disk' : 'Запустить автопоиск файлов для нескачанных фильмов франшизы'}">
+                    <i data-lucide="search" class="ico-xs text-teal"></i>
+                    <span>${CURRENT_LANG === 'en' ? `Search files (${undownloadedInLib})` : `Искать недостающие файлы (${undownloadedInLib})`}</span>
+                  </button>
+                ` : ""}
+              </div>
+            ` : ""}
           </div>
         </div>
       </div>
 
-      <div class="settings-card-header" style="margin-bottom: 12px;">
+      <div class="settings-card-header" style="margin-bottom: 14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
         <div class="settings-card-header-left">
           <div class="settings-card-icon-badge"><i data-lucide="film"></i></div>
           <div class="settings-card-title-wrap">
@@ -8148,38 +9161,65 @@ async function openCollectionModal(collectionId) {
             <p class="subtitle" style="margin:0; font-size:12px;">${CURRENT_LANG === 'en' ? 'All movies in chronological/saga order' : 'Все части саги в хронологическом порядке выхода'}</p>
           </div>
         </div>
+        ${totalParts > 0 ? `
+          <div class="franchise-progress-pill ${isComplete ? 'is-complete' : ''}">
+            <i data-lucide="${isComplete ? 'check-check' : 'layers'}" class="ico-xs"></i>
+            <span>${CURRENT_LANG === 'en' ? `Collected: ${inLibCount} of ${totalParts} (${progressPct}%)` : `Собрано: ${inLibCount} из ${totalParts} (${progressPct}%)`}</span>
+          </div>
+        ` : ""}
       </div>
 
       <div class="franchise-parts-grid">
         ${parts.map((p, idx) => {
           const partPosterStyle = safeBackgroundImageStyle(p.poster_url);
           const isInLib = p.in_library;
-          const statusBadge = isInLib
-            ? `<span class="badge badge-success" style="font-size:11px;"><i data-lucide="check" class="ico-xxs"></i> ${t("collection.status_in_lib")}</span>`
-            : `<span class="badge badge-secondary" style="font-size:11px; color:var(--text-muted);"><i data-lucide="circle-dashed" class="ico-xxs"></i> ${t("collection.status_missing")}</span>`;
+          const isDl = !!p.is_downloaded;
+          let statusBadge = "";
+          if (isInLib) {
+            if (isDl) {
+              statusBadge = `<span class="badge franchise-part-badge-disk" style="font-size:11px;"><i data-lucide="hard-drive" class="ico-xxs"></i> ${CURRENT_LANG === 'en' ? 'On disk' : 'На диске'}</span>`;
+            } else {
+              statusBadge = `<span class="badge franchise-part-badge-queue" style="font-size:11px;"><i data-lucide="clock" class="ico-xxs"></i> ${CURRENT_LANG === 'en' ? 'In queue' : 'В очереди'}</span>`;
+            }
+          } else {
+            statusBadge = `<span class="badge badge-secondary" style="font-size:11px; color:var(--text-muted);"><i data-lucide="circle-dashed" class="ico-xxs"></i> ${t("collection.status_missing")}</span>`;
+          }
+
+          const qualityBadge = (isDl && p.file_quality)
+            ? `<span class="meta-pill mono franchise-part-quality" style="font-size:11px; padding:2px 7px;"><i data-lucide="sparkles" class="ico-xxs text-teal"></i> ${escapeHtml(p.file_quality)}</span>`
+            : "";
+          const sizeBadge = (isDl && p.file_size_bytes)
+            ? `<span class="meta-pill mono franchise-part-size" style="font-size:11px; padding:2px 6px;">${formatBytes(p.file_size_bytes)}</span>`
+            : "";
+
+          const rowClickAttr = isInLib && p.show_id ? `onclick="if (!event.target.closest('button, a, select, input')) { closeModal('collection-modal'); openShowModal(${p.show_id}); }"` : "";
 
           return `
-            <div class="franchise-part-row">
-              <div class="franchise-part-poster" ${partPosterStyle}></div>
+            <div class="franchise-part-row ${isInLib ? 'is-in-library' : ''}" ${rowClickAttr} ${isInLib ? `title="${CURRENT_LANG === 'en' ? 'Click to open movie card' : 'Нажмите, чтобы открыть карточку фильма'}"` : ""}>
+              <div class="franchise-part-poster" ${partPosterStyle}>
+                ${!p.poster_url ? `<div style="height:100%;display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:20px;"><i data-lucide="film"></i></div>` : ""}
+              </div>
               <div class="franchise-part-info">
                 <div class="franchise-part-title-row">
-                  <span class="mono" style="font-weight:700; color:var(--teal); font-size:13px;">#${idx + 1}</span>
+                  <span class="franchise-part-index">#${idx + 1}</span>
                   <span class="franchise-part-title">${escapeHtml(p.title)}</span>
                   ${p.year ? `<span class="meta-pill mono" style="font-size:11px; padding:2px 6px;"><i data-lucide="calendar" class="ico-xxs"></i> ${p.year}</span>` : ""}
-                  ${p.rating ? `<span class="meta-pill meta-pill-rating" style="font-size:11px; padding:2px 6px;"><i data-lucide="star" class="ico-xxs"></i> ${Number(p.rating).toFixed(1)}</span>` : ""}
+                  ${p.rating ? `<span class="meta-pill meta-pill-rating" style="font-size:11px; padding:2px 6px;"><i data-lucide="award" class="ico-xxs"></i> ${Number(p.rating).toFixed(1)}</span>` : ""}
                   ${statusBadge}
+                  ${qualityBadge}
+                  ${sizeBadge}
                 </div>
-                ${p.overview ? `<p style="font-size:12px; color:var(--text-muted); margin:0; line-height:1.4; display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden;">${escapeHtml(p.overview)}</p>` : ""}
+                ${p.overview ? `<p class="franchise-part-overview">${escapeHtml(p.overview)}</p>` : ""}
               </div>
               <div class="franchise-part-actions">
                 ${isInLib ? `
-                  <button class="btn btn-secondary btn-small" onclick="closeModal('collection-modal'); openShowModal(${p.show_id})" title="${CURRENT_LANG === 'en' ? 'Open Movie' : 'Открыть карточку фильма'}">
+                  <button class="btn btn-secondary btn-small" onclick="event.stopPropagation(); closeModal('collection-modal'); openShowModal(${p.show_id})" title="${CURRENT_LANG === 'en' ? 'Open Movie' : 'Открыть карточку фильма'}">
                     <i data-lucide="arrow-up-right" class="ico-xs text-teal"></i>
                     <span>${CURRENT_LANG === 'en' ? 'Open' : 'Открыть'}</span>
                   </button>
                 ` : `
                   ${canManageLib ? `
-                    <button class="btn btn-primary btn-small" onclick="importSingleMovieFromFranchise(${coll.id}, ${p.tmdb_id}, this)">
+                    <button class="btn btn-primary btn-small" onclick="event.stopPropagation(); importSingleMovieFromFranchise(${coll.id}, ${p.tmdb_id}, this)">
                       <i data-lucide="plus" class="ico-xs"></i>
                       <span>${t("collection.btn_add_to_library")}</span>
                     </button>
@@ -8201,7 +9241,7 @@ async function openCollectionModal(collectionId) {
         loadCollections(true).then(() => renderCollectionsView());
       }
     } else {
-      content.innerHTML = `<p style="color:var(--danger)">${CURRENT_LANG === 'en' ? 'Error loading collection:' : 'Ошибка загрузки коллекции:'} ${escapeHtml(e.message)}</p>`;
+      content.innerHTML = `<div class="modal-state-message modal-state-error">${CURRENT_LANG === 'en' ? 'Error loading collection:' : 'Ошибка загрузки коллекции:'} ${escapeHtml(e.message)}</div>`;
     }
   }
 }
@@ -8513,7 +9553,7 @@ function renderShowCard(show) {
   const posterStyle = safeBackgroundImageStyle(show.poster_url);
   const canManageLib = (typeof hasPermission === "function") ? hasPermission("manage_library") : true;
   const aliases = (show.aliases || []).slice(0, 4).map(
-    a => `<span class="alias-chip lang-${a.language} ${canManageLib ? 'interactive' : ''}" ${canManageLib ? `data-title="${escapeHtml(a.text)}" onclick="onAliasCardChipClick(event, ${show.id}, this)" title="${CURRENT_LANG === 'en' ? 'Click to set as main title: ' + escapeHtml(a.text) : 'Нажмите, чтобы сделать основным названием: ' + escapeHtml(a.text)}"` : ''}>${escapeHtml(a.text)}</span>`
+    a => `<span class="alias-chip lang-${a.language}" title="${escapeHtml(a.text)}">${escapeHtml(a.text)}</span>`
   ).join("");
   
   // Active Task overlay check
@@ -8636,8 +9676,8 @@ function renderShowCard(show) {
       </div>`;
   }
 
-  // 1. Neo-Glass Style (Flagship)
-  if (CURRENT_CARD_STYLE === "neoglass") {
+  // 1. Neo-Glass Style (Flagship) & Cyber / Minimal variants
+  if (CURRENT_CARD_STYLE === "neoglass" || CURRENT_CARD_STYLE === "cyber" || CURRENT_CARD_STYLE === "minimal") {
     const showText = POSTER_OPTIONS.progressText !== false;
     const pillText = showText ? `<span>${escapeHtml(statusInfo.progressText)}</span>` : "";
     const statusPillHtml = `
@@ -8663,7 +9703,7 @@ function renderShowCard(show) {
     if (tagsHtml) infoHtml += tagsHtml;
 
     return `
-      <div class="show-card ${selectedClass}" id="show-card-${show.id}" data-alpha="${getShowAlpha(show)}" title="${escapeHtml(formatShowTitleWithYear(show.title, show.year))} • ${escapeHtml(statusInfo.tooltip)}">
+      <div class="show-card card-style-${CURRENT_CARD_STYLE} ${selectedClass}" id="show-card-${show.id}" data-alpha="${getShowAlpha(show)}" title="${escapeHtml(formatShowTitleWithYear(show.title, show.year))} • ${escapeHtml(statusInfo.tooltip)}">
         <div class="show-poster" ${posterStyle} title="${escapeHtml(statusInfo.tooltip)}">
           ${checkboxHtml}
           ${statusPillHtml}
@@ -8813,7 +9853,7 @@ function renderShowTableRow(show) {
               ${categoryChip}
               ${editionChip}
               ${collectionChip}
-              ${show.rating ? `<span class="meta-pill meta-pill-rating" style="padding:1px 5px;font-size:9.5px;height:18px;"><i data-lucide="star" class="ico-xxs"></i> ${Number(show.rating).toFixed(1)}</span>` : ""}
+              ${show.rating ? `<span class="meta-pill meta-pill-rating" style="padding:1px 5px;font-size:9.5px;height:18px;"><i data-lucide="award" class="ico-xxs"></i> ${Number(show.rating).toFixed(1)}</span>` : ""}
             </div>
           </div>
         </div>
@@ -8903,7 +9943,7 @@ function renderShowOverviewRow(show) {
   const qualityBadge = POSTER_OPTIONS.quality ? `<span class="meta-badge meta-badge-quality"><i data-lucide="sliders" class="ico-xxs"></i> ${escapeHtml(qualityProfileName(show.quality_profile_id))}</span>` : "";
   const seasonsBadge = (show.content_type !== "movie" && show.seasons_count) ? `<span class="meta-badge"><i data-lucide="layers" class="ico-xxs"></i> ${t("show.seasons_count")}: ${show.seasons_count}</span>` : "";
   const episodesBadge = (show.content_type !== "movie" && show.episodes_count) ? `<span class="meta-badge"><i data-lucide="film" class="ico-xxs"></i> ${t("show.episodes_count") || 'Серий'}: ${show.episodes_count}</span>` : "";
-  const ratingBadge = show.rating ? `<span class="meta-badge meta-badge-rating"><i data-lucide="star" class="ico-xs" style="color:var(--warning); vertical-align:middle; margin-right:3px;"></i>${Number(show.rating).toFixed(1)}</span>` : "";
+  const ratingBadge = show.rating ? `<span class="meta-badge meta-badge-rating"><i data-lucide="award" class="ico-xs" style="color:var(--warning); vertical-align:middle; margin-right:3px;"></i>${Number(show.rating).toFixed(1)}</span>` : "";
   const genreBadge = show.genre ? `<span class="meta-badge"><i data-lucide="tag" class="ico-xxs"></i> ${escapeHtml(show.genre)}</span>` : "";
   const countryBadge = show.country ? `<span class="meta-badge"><i data-lucide="globe" class="ico-xxs"></i> ${escapeHtml(show.country)}</span>` : "";
   const networkBadge = show.network ? `<span class="meta-badge"><i data-lucide="tv" class="ico-xxs"></i> ${escapeHtml(show.network)}</span>` : "";
@@ -8911,8 +9951,8 @@ function renderShowOverviewRow(show) {
 
   const tagsHtml = (POSTER_OPTIONS.tags && aliases) ? `<div class="alias-cluster" style="margin-top:6px;">${aliases}</div>` : "";
 
-  // 1. Neo-Glass Style
-  if (CURRENT_CARD_STYLE === "neoglass") {
+  // 1. Neo-Glass Style & Cyber / Minimal
+  if (CURRENT_CARD_STYLE === "neoglass" || CURRENT_CARD_STYLE === "cyber" || CURRENT_CARD_STYLE === "minimal") {
     const showText = POSTER_OPTIONS.progressText !== false;
     const pillText = showText ? `<span>${escapeHtml(statusInfo.progressText)}</span>` : "";
     const statusPillHtml = `
@@ -9401,11 +10441,55 @@ let SHOW_MODAL_POLL_INTERVAL = null;
 let SHOW_EXPANDED_SEASONS = window._SHOW_EXPANDED_SEASONS || {};
 window._SHOW_EXPANDED_SEASONS = SHOW_EXPANDED_SEASONS;
 
+function getActiveShowsList() {
+  if (Array.isArray(LAST_FILTERED_SHOWS) && LAST_FILTERED_SHOWS.length > 0) {
+    return LAST_FILTERED_SHOWS;
+  }
+  return Array.isArray(CACHED_SHOWS) ? CACHED_SHOWS : [];
+}
+
+function updateShowModalNavButtons(currId) {
+  const prevBtn = document.getElementById("show-modal-prev-btn");
+  const nextBtn = document.getElementById("show-modal-next-btn");
+  if (!prevBtn || !nextBtn) return;
+  const list = getActiveShowsList();
+  if (!list.length || list.length <= 1) {
+    prevBtn.style.display = "none";
+    nextBtn.style.display = "none";
+    return;
+  }
+  prevBtn.style.display = "inline-flex";
+  nextBtn.style.display = "inline-flex";
+
+  const idx = list.findIndex(s => s.id === currId);
+  if (idx !== -1) {
+    const prevIdx = (idx - 1 + list.length) % list.length;
+    const nextIdx = (idx + 1) % list.length;
+    const prevTitle = list[prevIdx].title || "";
+    const nextTitle = list[nextIdx].title || "";
+    prevBtn.title = (CURRENT_LANG === "en" ? `Previous: ${prevTitle} (←)` : `Предыдущий: ${prevTitle} (←)`);
+    nextBtn.title = (CURRENT_LANG === "en" ? `Next: ${nextTitle} (→)` : `Следующий: ${nextTitle} (→)`);
+  }
+}
+
+function navigateShowModal(delta) {
+  const list = getActiveShowsList();
+  if (!list || list.length <= 1) return;
+  const idx = list.findIndex(s => s.id === CURRENT_SHOW_ID);
+  if (idx === -1) return;
+  const newIdx = (idx + delta + list.length) % list.length;
+  const target = list[newIdx];
+  if (target && target.id) {
+    openShowModal(target.id);
+  }
+}
+
 async function openShowModal(showId) {
   CURRENT_SHOW_ID = showId;
+  updateShowModalNavButtons(showId);
   delete SHOW_EXPANDED_SEASONS[showId];
   const content = document.getElementById("show-modal-content");
-  content.innerHTML = `<p>${t("common.loading")}</p>`;
+  content.innerHTML = `<div class="modal-state-message">${t("common.loading")}</div>`;
   updateShowModalTaskBanner(CURRENT_ACTIVE_TASKS);
   openModal("show-modal");
   await refreshShowModal();
@@ -9838,13 +10922,14 @@ async function refreshShowModal() {
     });
 
     const downloadedEpsCount = episodes.filter(e => e.status === "downloaded" || (e.file_path && e.status !== "ignored")).length;
+    show.episodes = episodes;
     show.episodes_count = episodes.length;
     show.downloaded_episodes_count = downloadedEpsCount;
 
     if (Array.isArray(CACHED_SHOWS)) {
       const idx = CACHED_SHOWS.findIndex(s => s.id === show.id);
       if (idx !== -1) {
-        CACHED_SHOWS[idx] = Object.assign({}, CACHED_SHOWS[idx], show);
+        CACHED_SHOWS[idx] = Object.assign({}, CACHED_SHOWS[idx], show, { episodes });
       }
     }
     if (typeof updateShowCardProgressInDOM === "function") {
@@ -9911,7 +10996,7 @@ async function refreshShowModal() {
 
             <div class="show-hero-meta-bar">
               ${show.edition ? `<span class="badge-edition"><i data-lucide="clapperboard" class="ico-xxs"></i> ${escapeHtml(show.edition)}</span>` : ""}
-              ${show.rating ? `<span class="meta-pill meta-pill-rating"><i data-lucide="star" class="ico-xs"></i> ${Number(show.rating).toFixed(1)}</span>` : ""}
+              ${show.rating ? `<span class="meta-pill meta-pill-rating"><i data-lucide="award" class="ico-xs"></i> ${Number(show.rating).toFixed(1)}</span>` : ""}
               ${show.year ? `<span class="meta-pill mono"><i data-lucide="calendar" class="ico-xs"></i> ${show.year}</span>` : ""}
               ${show.status ? `<span class="meta-pill meta-pill-status ${show.status === 'ended' ? 'status-ended' : 'status-continuing'}"><i data-lucide="${statusIco}" class="ico-xs"></i> ${statusLabel}</span>` : ""}
               ${show.genre ? `<span class="meta-pill"><i data-lucide="tag" class="ico-xs"></i> ${escapeHtml(show.genre)}</span>` : ""}
@@ -9921,8 +11006,26 @@ async function refreshShowModal() {
 
             <div class="show-hero-badges-row">
               ${show.collection_id && show.collection_title ? `
-                <span class="show-collection-chip" onclick="openCollectionModal(${show.collection_id})" title="${CURRENT_LANG === 'en' ? 'Part of Collection' : 'Входит в коллекцию'}">
-                  <i data-lucide="boxes" class="ico-xs"></i> <span>${escapeHtml(show.collection_title)}</span>
+                <span class="show-collection-chip" onclick="openCollectionModal(${show.collection_id})" title="${CURRENT_LANG === 'en' ? 'Part of Collection • Click to view franchise' : 'Входит в коллекцию • Нажмите, чтобы открыть сагу'}">
+                  <i data-lucide="boxes" class="ico-xs"></i> <span>${(function() {
+                    const collName = escapeHtml(show.collection_title);
+                    let partInfo = "";
+                    if (show.collection_order) {
+                      partInfo = CURRENT_LANG === 'en' ? `Part ${show.collection_order}` : `Часть ${show.collection_order}`;
+                    }
+                    if (Array.isArray(CACHED_COLLECTIONS)) {
+                      const cached = CACHED_COLLECTIONS.find(c => c.id === show.collection_id);
+                      if (cached && (cached.parts_count || cached.shows_count)) {
+                        const totalP = cached.parts_count || cached.shows_count;
+                        if (show.collection_order) {
+                          partInfo = CURRENT_LANG === 'en' ? `Part ${show.collection_order} of ${totalP}` : `Часть ${show.collection_order} из ${totalP}`;
+                        } else {
+                          partInfo = `${cached.shows_count || 1}/${totalP}`;
+                        }
+                      }
+                    }
+                    return (partInfo ? partInfo + " • " : "") + collName;
+                  })()}</span>
                 </span>
               ` : ""}
               ${show.path ? `
@@ -9984,11 +11087,12 @@ async function refreshShowModal() {
                       </select>
                       <button class="btn btn-secondary btn-small" onclick="addAlias(${show.id})"><i data-lucide="plus" class="ico-sm"></i> ${t("common.add")}</button>
                     </div>` : ""}
-                    ${renderSeasonSplitBadges(show, canManageLib)}
                   </div>
                 </div>
               `;
             })()}
+
+            ${renderSeasonSplitBadges(show, canManageLib)}
           </div>
         </div>
       </div>
@@ -10023,6 +11127,7 @@ async function refreshShowModal() {
         ${show.content_type !== "movie" ? `
         <button type="button" class="btn btn-secondary btn-small" onclick="openSeasonSplitModal(${show.id})" title="${CURRENT_LANG === 'en' ? 'Season Splitter for split-cour / multi-part anime seasons' : 'Разделитель сезона для сплит-куров и составных сезонов'}">
           <i data-lucide="split" class="ico-sm"></i> <span>${CURRENT_LANG === 'en' ? 'Season Splitter' : 'Разделитель сезона'}</span>
+          ${(show.season_splits && show.season_splits.length) ? `<span class="badge-count" style="margin-left:5px; padding:1px 6px; font-size:10px; font-family:var(--font-mono, monospace); background:rgba(59,130,246,0.25); border:1px solid rgba(59,130,246,0.4); color:var(--text-main); border-radius:10px;">${show.season_splits.length}</span>` : ""}
         </button>` : ""}
         <button type="button" class="btn btn-secondary btn-small" onclick="openShowBlocklistModal(${show.id})" title="${CURRENT_LANG === 'en' ? 'Show blocklisted releases for this title' : 'Черный список раздач для этого тайтла'}">
           <i data-lucide="shield-alert" class="ico-sm"></i> <span>${CURRENT_LANG === 'en' ? 'Blocklist' : 'Черный список'}</span>
@@ -10146,7 +11251,7 @@ async function refreshShowModal() {
       stopSearchStatusRotator();
     }
   } catch (e) {
-    if (e.message !== "unauthorized") content.innerHTML = `<p style="color:var(--danger)">${CURRENT_LANG === "en" ? "Error:" : "Ошибка:"} ${escapeHtml(formatToastMessage(e.message))}</p>`;
+    if (e.message !== "unauthorized") content.innerHTML = `<div class="modal-state-message modal-state-error">${CURRENT_LANG === "en" ? "Error:" : "Ошибка:"} ${escapeHtml(formatToastMessage(e.message))}</div>`;
   }
 }
 
@@ -10188,11 +11293,63 @@ const SEARCH_STATUS_STAGES = [
 let _SEARCH_STATUS_TIMER = null;
 let _SEARCH_STATUS_STAGE_INDEX = 0;
 
+function formatSearchStatusDisplay(rawText) {
+  if (!rawText) {
+    const fallback = CURRENT_LANG === "en" ? "No releases found" : "Релизы не найдены";
+    return {
+      main: fallback,
+      criteriaSummary: "",
+      fullText: fallback
+    };
+  }
+  const clean = String(rawText).trim();
+  const searchPattern = /^(.*?)(?:\.\s*Искали по:\s*(.+))?$/is;
+  const match = clean.match(searchPattern);
+  if (match && match[2]) {
+    const mainStatus = match[1].trim() || (CURRENT_LANG === "en" ? "No releases found" : "Подходящих релизов не найдено");
+    const rawCriteria = match[2].trim();
+    
+    // Parse individual terms inside quotes «...»
+    const terms = [];
+    const termRegex = /«([^»]+)»/g;
+    let m;
+    while ((m = termRegex.exec(rawCriteria)) !== null) {
+      terms.push(m[1]);
+    }
+    
+    let criteriaSummary = "";
+    if (terms.length > 2) {
+      const first = terms[0].length > 28 ? terms[0].slice(0, 26) + "…" : terms[0];
+      const countRest = terms.length - 1;
+      const countLabel = CURRENT_LANG === "en" ? `+${countRest} more` : `+${countRest} ещё`;
+      criteriaSummary = `(«${first}» ${countLabel})`;
+    } else if (terms.length > 0) {
+      const summaryList = terms.map(t => t.length > 24 ? t.slice(0, 22) + "…" : t).join(", ");
+      criteriaSummary = `(«${summaryList}»)`;
+    } else {
+      criteriaSummary = rawCriteria.length > 36 ? `(${rawCriteria.slice(0, 34)}…)` : `(${rawCriteria})`;
+    }
+    
+    return {
+      main: mainStatus,
+      criteriaSummary,
+      fullText: clean
+    };
+  }
+  
+  return {
+    main: clean,
+    criteriaSummary: "",
+    fullText: clean
+  };
+}
+
 function renderShowHeaderSearchBadge(show) {
   if (CURRENT_SEARCH_PROGRESS_STYLE !== "smartbutton") return "";
   if (!show || !show.last_search_at) return "";
   const when = formatDateTZ(show.last_search_at);
-  const resultText = show.last_search_result || (CURRENT_LANG === "en" ? "No releases found" : "Релизы не найдены");
+  const statusInfo = formatSearchStatusDisplay(show.last_search_result);
+  const resultText = statusInfo.fullText;
   const isGrabbed = /захвачен|grabbed|скачан/i.test(resultText);
   const isError = /ошибк|error|fail/i.test(resultText);
   const statusCls = isGrabbed ? "status-grabbed" : (isError ? "status-error" : "status-none");
@@ -10202,8 +11359,12 @@ function renderShowHeaderSearchBadge(show) {
        ? `<svg class="ico-xs text-danger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`
        : `<svg class="ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`);
 
-  return `<span id="show-header-search-badge" class="meta-badge-glass search-header-status-badge ${statusCls}" title="${escapeHtml(resultText)} (${when})">
-    ${iconSvg} <span>${escapeHtml(resultText)}</span>
+  const displayLabel = statusInfo.criteriaSummary
+    ? `${escapeHtml(statusInfo.main)} ${escapeHtml(statusInfo.criteriaSummary)}`
+    : escapeHtml(statusInfo.main);
+
+  return `<span id="show-header-search-badge" class="meta-badge-glass search-header-status-badge ${statusCls}" title="${escapeHtml(statusInfo.fullText)} (${when})">
+    ${iconSvg} <span>${displayLabel}</span>
   </span>`;
 }
 
@@ -10277,30 +11438,65 @@ function startSearchStatusRotator(targetEl) {
       } else {
         targetEl.style.display = "";
         if (style === "laserstrip") {
-          targetEl.innerHTML = `
-            <div class="search-laser-container is-searching" title="${CURRENT_LANG === 'en' ? 'Active search in progress' : 'Выполняется автоматический поиск'}">
-              <div class="search-laser-header">
-                <span class="search-laser-icon-wrap">${stage.icon}</span>
-                <span class="search-laser-text">${escapeHtml(stageText)}</span>
-              </div>
-              <div class="search-laser-track">
-                <div class="search-laser-beam"></div>
-              </div>
-            </div>`;
+          const container = targetEl.querySelector(".search-laser-container");
+          if (container) {
+            const textEl = container.querySelector(".search-laser-text");
+            const iconEl = container.querySelector(".search-laser-icon-wrap");
+            const badgeEl = container.querySelector(".search-laser-step-badge");
+            if (textEl) {
+              textEl.style.opacity = "0.4";
+              setTimeout(() => {
+                textEl.textContent = stageText;
+                textEl.style.opacity = "1";
+              }, 120);
+            }
+            if (iconEl && iconEl.innerHTML !== stage.icon) iconEl.innerHTML = stage.icon;
+            if (badgeEl) badgeEl.textContent = `${(_SEARCH_STATUS_STAGE_INDEX % SEARCH_STATUS_STAGES.length) + 1}/4`;
+          } else {
+            targetEl.innerHTML = `
+              <div class="search-laser-container is-searching" title="${CURRENT_LANG === 'en' ? 'Active search in progress' : 'Выполняется автоматический поиск'}">
+                <div class="search-laser-header">
+                  <div class="search-laser-header-left">
+                    <span class="search-laser-icon-wrap">${stage.icon}</span>
+                    <span class="search-laser-text">${escapeHtml(stageText)}</span>
+                  </div>
+                  <div class="search-laser-header-right">
+                    <span class="search-laser-step-badge">${(_SEARCH_STATUS_STAGE_INDEX % SEARCH_STATUS_STAGES.length) + 1}/4</span>
+                  </div>
+                </div>
+                <div class="search-laser-track">
+                  <div class="search-laser-beam"></div>
+                </div>
+              </div>`;
+          }
         } else if (style === "vanguard") {
-          targetEl.innerHTML = `
-            <span class="search-status-badge search-style-vanguard is-searching" title="${CURRENT_LANG === 'en' ? 'Active search in progress' : 'Выполняется автоматический поиск'}">
-              <span class="vanguard-tag vanguard-tag-live">LIVE</span>
-              <span class="search-stage-text">${escapeHtml(stageText)}</span>
-              <span class="vanguard-step-counter">${(_SEARCH_STATUS_STAGE_INDEX % SEARCH_STATUS_STAGES.length) + 1}/4</span>
-            </span>`;
+          const badgeEl = targetEl.querySelector(".search-style-vanguard");
+          if (badgeEl) {
+            const textEl = badgeEl.querySelector(".search-stage-text");
+            const counterEl = badgeEl.querySelector(".vanguard-step-counter");
+            if (textEl) textEl.textContent = stageText;
+            if (counterEl) counterEl.textContent = `${(_SEARCH_STATUS_STAGE_INDEX % SEARCH_STATUS_STAGES.length) + 1}/4`;
+          } else {
+            targetEl.innerHTML = `
+              <span class="search-status-badge search-style-vanguard is-searching" title="${CURRENT_LANG === 'en' ? 'Active search in progress' : 'Выполняется автоматический поиск'}">
+                <span class="vanguard-tag vanguard-tag-live">LIVE</span>
+                <span class="search-stage-text">${escapeHtml(stageText)}</span>
+                <span class="vanguard-step-counter">${(_SEARCH_STATUS_STAGE_INDEX % SEARCH_STATUS_STAGES.length) + 1}/4</span>
+              </span>`;
+          }
         } else {
           // micropill
-          targetEl.innerHTML = `
-            <span class="search-status-badge search-style-micropill is-searching" title="${CURRENT_LANG === 'en' ? 'Active search in progress' : 'Выполняется автоматический поиск'}">
-              <span class="search-beacon-dot"></span>
-              <span class="search-stage-text">${escapeHtml(stageText)}</span>
-            </span>`;
+          const badgeEl = targetEl.querySelector(".search-style-micropill");
+          if (badgeEl) {
+            const textEl = badgeEl.querySelector(".search-stage-text");
+            if (textEl) textEl.textContent = stageText;
+          } else {
+            targetEl.innerHTML = `
+              <span class="search-status-badge search-style-micropill is-searching" title="${CURRENT_LANG === 'en' ? 'Active search in progress' : 'Выполняется автоматический поиск'}">
+                <span class="search-beacon-dot"></span>
+                <span class="search-stage-text">${escapeHtml(stageText)}</span>
+              </span>`;
+          }
         }
       }
     }
@@ -10317,7 +11513,7 @@ function startSearchStatusRotator(targetEl) {
     } else {
       stopSearchStatusRotator();
     }
-  }, 1800);
+  }, 2400);
 }
 
 function stopSearchStatusRotator() {
@@ -10383,8 +11579,13 @@ function renderSearchStatus(show) {
       return `
         <div class="search-laser-container is-searching" title="${CURRENT_LANG === 'en' ? 'Active search in progress' : 'Выполняется автоматический поиск'}">
           <div class="search-laser-header">
-            <span class="search-laser-icon-wrap">${stage.icon}</span>
-            <span class="search-laser-text">${escapeHtml(stageText)}</span>
+            <div class="search-laser-header-left">
+              <span class="search-laser-icon-wrap">${stage.icon}</span>
+              <span class="search-laser-text">${escapeHtml(stageText)}</span>
+            </div>
+            <div class="search-laser-header-right">
+              <span class="search-laser-step-badge">${(_SEARCH_STATUS_STAGE_INDEX % SEARCH_STATUS_STAGES.length) + 1}/4</span>
+            </div>
           </div>
           <div class="search-laser-track">
             <div class="search-laser-beam"></div>
@@ -10415,8 +11616,10 @@ function renderSearchStatus(show) {
       return `
         <div class="search-laser-container status-none" title="${CURRENT_LANG === 'en' ? 'No search performed yet' : 'Поиск еще не выполнялся'}">
           <div class="search-laser-header">
-            <svg class="ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;"><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            <span class="search-status-text">${CURRENT_LANG === 'en' ? 'No search performed yet' : 'Поиск еще не выполнялся'}</span>
+            <div class="search-laser-header-left">
+              <svg class="ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span class="search-status-text">${CURRENT_LANG === 'en' ? 'No search performed yet' : 'Поиск еще не выполнялся'}</span>
+            </div>
           </div>
         </div>`;
     }
@@ -10431,7 +11634,8 @@ function renderSearchStatus(show) {
   }
 
   const when = formatDateTZ(show.last_search_at);
-  const resultText = show.last_search_result || (CURRENT_LANG === "en" ? "No releases found" : "Релизы не найдены");
+  const statusInfo = formatSearchStatusDisplay(show.last_search_result);
+  const resultText = statusInfo.fullText;
   const isGrabbed = /захвачен|grabbed|скачан/i.test(resultText);
   const isError = /ошибк|error|fail/i.test(resultText);
 
@@ -10446,15 +11650,22 @@ function renderSearchStatus(show) {
     iconSvg = `<svg class="ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`;
   }
 
+  const statusDisplayHtml = statusInfo.criteriaSummary
+    ? `${escapeHtml(statusInfo.main)} <span class="search-status-criteria-tag">${escapeHtml(statusInfo.criteriaSummary)}</span>`
+    : escapeHtml(statusInfo.main);
+  const tooltipText = `${statusInfo.fullText} (${when})`;
+
   if (style === "laserstrip") {
     return `
-      <div class="search-laser-container ${statusCls}" title="${escapeHtml(resultText)} (${when})">
+      <div class="search-laser-container ${statusCls}" title="${escapeHtml(tooltipText)}">
         <div class="search-laser-header">
-          ${iconSvg}
-          <span class="search-status-body">
-            <span class="search-status-text">${escapeHtml(resultText)}</span>
-            <span class="search-status-date">(${when})</span>
-          </span>
+          <div class="search-laser-header-left">
+            ${iconSvg}
+            <span class="search-status-body">
+              <span class="search-status-text">${statusDisplayHtml}</span>
+              <span class="search-status-date">(${when})</span>
+            </span>
+          </div>
         </div>
       </div>`;
   }
@@ -10463,10 +11674,10 @@ function renderSearchStatus(show) {
     const tagLabel = isGrabbed ? "GRABBED" : (isError ? "ERROR" : "DONE");
     const tagCls = isGrabbed ? "vanguard-tag-grabbed" : (isError ? "vanguard-tag-error" : "vanguard-tag-done");
     return `
-      <span class="search-status-badge search-style-vanguard ${statusCls}" title="${escapeHtml(resultText)} (${when})">
+      <span class="search-status-badge search-style-vanguard ${statusCls}" title="${escapeHtml(tooltipText)}">
         <span class="vanguard-tag ${tagCls}">${tagLabel}</span>
         <span class="search-status-body">
-          <span class="search-status-text">${escapeHtml(resultText)}</span>
+          <span class="search-status-text">${statusDisplayHtml}</span>
           <span class="search-status-date">(${when})</span>
         </span>
       </span>`;
@@ -10474,10 +11685,10 @@ function renderSearchStatus(show) {
 
   // Default: micropill
   return `
-    <span class="search-status-badge search-style-micropill ${statusCls}" title="${escapeHtml(resultText)} (${when})">
+    <span class="search-status-badge search-style-micropill ${statusCls}" title="${escapeHtml(tooltipText)}">
       ${iconSvg}
       <span class="search-status-body">
-        <span class="search-status-text">${escapeHtml(resultText)}</span>
+        <span class="search-status-text">${statusDisplayHtml}</span>
         <span class="search-status-date">(${when})</span>
       </span>
     </span>`;
@@ -10646,19 +11857,30 @@ function renderSeasonSplitBadges(show, canManageLib = true) {
 
   return `
     <div class="season-splits-container" id="season-splits-container-${show.id}">
+      <div class="season-splits-header" style="display:flex; align-items:center; gap:6px; font-size:11px; font-weight:600; color:var(--text-muted); margin-bottom:2px;">
+        <i data-lucide="split" class="ico-xs" style="color:var(--color-primary, #3b82f6);"></i>
+        <span>${CURRENT_LANG === 'en' ? 'Active Season Splitters' : 'Активные разделители сезонов'}</span>
+        <span class="mono" style="font-size:10px; opacity:0.8;">(${splits.length})</span>
+      </div>
       ${splits.map(s => {
         const parts = s.parts || [];
         const partsSummary = parts.map(p => {
-          const typeLabel = p.part_type === "cour" ? "Кур" : (p.part_type === "part" ? "Часть" : "ТВ");
+          let typeLabel = "ТВ";
+          if (p.part_type === "cour") typeLabel = "Кур";
+          else if (p.part_type === "part") typeLabel = "Часть";
+          else if (p.part_type === "ona") typeLabel = "ONA";
+          else if (p.part_type === "ova") typeLabel = "OVA";
           const epRange = (p.episode_start && p.episode_end) ? `${p.episode_start}–${p.episode_end}` : "";
           const offStr = (p.episode_offset && p.episode_offset > 0) ? ` (+${p.episode_offset})` : "";
-          return `<span class="season-split-badge-part">${typeLabel}-${p.target_number}: ${epRange}${offStr}</span>`;
+          const isOna = (p.part_type === "ona" || p.part_type === "ova" || p.target_number === 0);
+          const targetStr = isOna ? "" : `-${p.target_number}`;
+          return `<span class="season-split-badge-part">${typeLabel}${targetStr}: ${epRange}${offStr}</span>`;
         }).join(" ");
 
         return `
           <div class="season-split-badge">
             <span class="season-split-badge-title">
-              <i data-lucide="split" class="ico-xs"></i>
+              <i data-lucide="layers" class="ico-xs"></i>
               <span>${escapeHtml(s.name || `Сезон ${s.season_number}`)}</span>
             </span>
             <div class="season-split-badge-parts">
@@ -10676,14 +11898,37 @@ function renderSeasonSplitBadges(show, canManageLib = true) {
   `;
 }
 
-function openSeasonSplitModal(showId, splitId = null) {
-  const show = (typeof CACHED_SHOWS !== "undefined" && Array.isArray(CACHED_SHOWS))
+async function openSeasonSplitModal(showId, splitId = null, forcedSeasonNumber = null) {
+  let show = (typeof CACHED_SHOWS !== "undefined" && Array.isArray(CACHED_SHOWS))
     ? CACHED_SHOWS.find(x => x.id === showId)
     : null;
 
   if (!show) {
+    try {
+      show = await api(`/api/v1/shows/${showId}`);
+    } catch (e) {}
+  }
+
+  if (!show) {
     toast(CURRENT_LANG === "en" ? "Show not found" : "Тайтл не найден", true);
     return;
+  }
+
+  if (!show.episodes || !show.episodes.length) {
+    try {
+      const fetchedEps = await api(`/api/v1/shows/${showId}/episodes`);
+      if (Array.isArray(fetchedEps) && fetchedEps.length) {
+        show.episodes = fetchedEps;
+        if (Array.isArray(CACHED_SHOWS)) {
+          const idx = CACHED_SHOWS.findIndex(s => s.id === showId);
+          if (idx !== -1) {
+            CACHED_SHOWS[idx] = Object.assign({}, CACHED_SHOWS[idx], { episodes: fetchedEps });
+          }
+        }
+      }
+    } catch (e) {
+      console.warn("Could not load episodes for season splitter:", e);
+    }
   }
 
   document.getElementById("season-split-show-id").value = showId;
@@ -10722,15 +11967,25 @@ function openSeasonSplitModal(showId, splitId = null) {
   let split = null;
   if (splitId && show.season_splits) {
     split = show.season_splits.find(s => s.id === splitId);
+  } else if (!splitId && forcedSeasonNumber != null && show.season_splits) {
+    split = show.season_splits.find(s => s.season_number === forcedSeasonNumber);
   }
 
   if (split) {
+    document.getElementById("season-split-id").value = split.id;
     seasonSelect.value = split.season_number || 1;
     CURRENT_SEASON_SPLIT_PARTS = JSON.parse(JSON.stringify(split.parts || []));
     if (deleteBtn) deleteBtn.style.display = "inline-flex";
   } else {
-    const firstSeason = seasonNums[0] || 1;
-    seasonSelect.value = firstSeason;
+    document.getElementById("season-split-id").value = "";
+    let defaultSeason = (forcedSeasonNumber != null && seasonNums.includes(forcedSeasonNumber)) ? forcedSeasonNumber : (seasonNums[0] || 1);
+    if (forcedSeasonNumber == null && typeof SHOW_EXPANDED_SEASONS !== "undefined" && SHOW_EXPANDED_SEASONS[showId]) {
+      const expanded = Array.from(SHOW_EXPANDED_SEASONS[showId]).filter(sn => sn > 0 && seasonNums.includes(sn));
+      if (expanded.length === 1) {
+        defaultSeason = expanded[0];
+      }
+    }
+    seasonSelect.value = defaultSeason;
 
     CURRENT_SEASON_SPLIT_PARTS = [
       {
@@ -10770,14 +12025,22 @@ function renderSeasonSplitParts() {
 
     const partLabel = CURRENT_LANG === "en" ? `Part ${idx + 1}` : `Часть ${idx + 1}`;
     const delTitle = CURRENT_LANG === "en" ? "Delete part" : "Удалить часть";
+    const typeLabelText = CURRENT_LANG === "en" ? "Type" : "Тип части";
     const trackerNumLabel = CURRENT_LANG === "en" ? "Number on trackers" : "Номер на трекерах";
     const epStartLabel = CURRENT_LANG === "en" ? "Episode from" : "Серия с";
     const epEndLabel = CURRENT_LANG === "en" ? "Episode to" : "Серия по";
     const aliasesLabel = CURRENT_LANG === "en" ? "Search aliases for part (comma-separated)" : "Поисковые алиасы части (через запятую)";
-    const targetNum = p.target_number ?? (idx + 1);
-    const aliasesPlaceholder = (idx === 0)
-      ? (CURRENT_LANG === "en" ? "e.g. Space Dandy, Space Dandy (TV-1)" : "Например: Space Dandy, Космический Денди (ТВ-1)")
-      : (CURRENT_LANG === "en" ? `e.g. Space Dandy ${targetNum}, Space Dandy (TV-${targetNum})` : `Например: Space Dandy ${targetNum}, Космический Денди (ТВ-${targetNum})`);
+
+    const pType = p.part_type || "season";
+    const isOna = (pType === "ona" || pType === "ova");
+    const targetNum = isOna ? 0 : ((p.target_number != null && !isNaN(p.target_number)) ? p.target_number : (idx + 1));
+    p.target_number = targetNum;
+
+    const aliasesPlaceholder = isOna
+      ? (CURRENT_LANG === "en" ? "e.g. Yingdu Chapter, Bridon Arc, ONA, Special" : "Например: Yingdu Chapter, Bridon Arc, ONA, Спешл")
+      : ((idx === 0)
+        ? (CURRENT_LANG === "en" ? "e.g. Space Dandy, Space Dandy (TV-1)" : "Например: Space Dandy, Космический Денди (ТВ-1)")
+        : (CURRENT_LANG === "en" ? `e.g. Space Dandy ${targetNum}, Space Dandy (TV-${targetNum})` : `Например: Space Dandy ${targetNum}, Космический Денди (ТВ-${targetNum})`));
 
     return `
     <div class="season-split-part-card" data-index="${idx}">
@@ -10795,9 +12058,19 @@ function renderSeasonSplitParts() {
       </div>
 
       <div class="season-split-fields-grid">
+        <div class="form-group season-split-field-type">
+          <label class="form-label">${typeLabelText}</label>
+          <select class="input input-small" onchange="onPartTypeChange(${idx}, this.value)">
+            <option value="season" ${pType === 'season' ? 'selected' : ''}>${CURRENT_LANG === 'en' ? 'TV / Season' : 'ТВ / Сезон'}</option>
+            <option value="part" ${pType === 'part' ? 'selected' : ''}>${CURRENT_LANG === 'en' ? 'Part' : 'Часть (Part)'}</option>
+            <option value="cour" ${pType === 'cour' ? 'selected' : ''}>${CURRENT_LANG === 'en' ? 'Cour' : 'Кур (Cour)'}</option>
+            <option value="ona" ${isOna ? 'selected' : ''}>${CURRENT_LANG === 'en' ? 'ONA / OVA / Special' : 'ONA / OVA / Спешл'}</option>
+          </select>
+        </div>
+
         <div class="form-group season-split-field-target">
           <label class="form-label">${trackerNumLabel}</label>
-          <input type="number" class="input input-small" min="1" value="${p.target_number ?? (idx + 1)}" placeholder="${idx + 1}" oninput="onPartFieldChange(${idx}, 'target_number', parseInt(this.value, 10))">
+          <input type="number" class="input input-small" min="0" value="${targetNum}" ${isOna ? 'disabled style="opacity:0.6;"' : ''} placeholder="${isOna ? '0 (ONA)' : (idx + 1)}" oninput="onPartFieldChange(${idx}, 'target_number', parseInt(this.value, 10))">
         </div>
 
         <div class="form-group season-split-field-start">
@@ -10820,6 +12093,18 @@ function renderSeasonSplitParts() {
   }).join("");
 
   if (typeof lucide !== "undefined" && lucide.createIcons) lucide.createIcons();
+}
+
+function onPartTypeChange(idx, val) {
+  if (!CURRENT_SEASON_SPLIT_PARTS[idx]) return;
+  CURRENT_SEASON_SPLIT_PARTS[idx].part_type = val;
+  if (val === "ona" || val === "ova") {
+    CURRENT_SEASON_SPLIT_PARTS[idx].target_number = 0;
+  } else if (CURRENT_SEASON_SPLIT_PARTS[idx].target_number === 0) {
+    CURRENT_SEASON_SPLIT_PARTS[idx].target_number = idx + 1;
+  }
+  renderSeasonSplitParts();
+  updateSeasonSplitPreview();
 }
 
 function syncSeasonSplitPartOffsetsAndRanges() {
@@ -10889,7 +12174,8 @@ function onPartEndChange(idx, val) {
 
 function addSeasonSplitPart() {
   const lastPart = CURRENT_SEASON_SPLIT_PARTS[CURRENT_SEASON_SPLIT_PARTS.length - 1];
-  const nextTarget = (lastPart ? (lastPart.target_number || 1) : 0) + 1;
+  const lastTarget = lastPart ? ((lastPart.target_number != null && !isNaN(lastPart.target_number)) ? lastPart.target_number : 1) : 0;
+  const nextTarget = Math.max(1, lastTarget + 1);
   const nextStart = (lastPart && lastPart.episode_end)
     ? lastPart.episode_end + 1
     : (lastPart && lastPart.episode_start ? lastPart.episode_start + 12 : null);
@@ -10917,6 +12203,28 @@ function removeSeasonSplitPart(idx) {
 }
 
 function onSeasonSplitCardSeasonChange() {
+  const showId = parseInt(document.getElementById("season-split-show-id").value, 10);
+  const sn = parseInt(document.getElementById("season-split-season-select").value, 10) || 1;
+  const show = (typeof CACHED_SHOWS !== "undefined" && Array.isArray(CACHED_SHOWS))
+    ? CACHED_SHOWS.find(x => x.id === showId)
+    : null;
+  const deleteBtn = document.getElementById("season-split-delete-btn");
+
+  if (show && show.season_splits) {
+    const existingSplit = show.season_splits.find(s => s.season_number === sn);
+    if (existingSplit) {
+      document.getElementById("season-split-id").value = existingSplit.id;
+      CURRENT_SEASON_SPLIT_PARTS = JSON.parse(JSON.stringify(existingSplit.parts || []));
+      if (deleteBtn) deleteBtn.style.display = "inline-flex";
+      renderSeasonSplitParts();
+      updateSeasonSplitPreview();
+      return;
+    }
+  }
+
+  document.getElementById("season-split-id").value = "";
+  if (deleteBtn) deleteBtn.style.display = "none";
+  renderSeasonSplitParts();
   updateSeasonSplitPreview();
 }
 
@@ -10934,14 +12242,23 @@ function updateSeasonSplitPreview() {
   }
 
   const lines = CURRENT_SEASON_SPLIT_PARTS.map((p, idx) => {
-    const tNum = p.target_number ?? (idx + 1);
+    const isOna = (p.part_type === "ona" || p.part_type === "ova" || p.target_number === 0);
+    const tNum = isOna ? 0 : (p.target_number ?? (idx + 1));
     const start = (p.episode_start != null && p.episode_start !== "") ? parseInt(p.episode_start, 10) : null;
     const end = (p.episode_end != null && p.episode_end !== "") ? parseInt(p.episode_end, 10) : null;
+
+    const targetDesc = isOna
+      ? "ONA / OVA (Сезон 0)"
+      : (p.part_type === "cour"
+        ? (CURRENT_LANG === "en" ? `Cour ${tNum}` : `Кур ${tNum}`)
+        : (p.part_type === "part"
+          ? (CURRENT_LANG === "en" ? `Part ${tNum}` : `Часть ${tNum}`)
+          : (CURRENT_LANG === "en" ? `Season ${tNum} (TV-${tNum})` : `ТВ-${tNum} (Сезон ${tNum})`)));
 
     if (start == null && end == null) {
       return `
         <div class="season-split-preview-row">
-          <span><strong>${idx + 1}.</strong> ${CURRENT_LANG === "en" ? `Target on trackers: <strong>Part ${tNum} (TV-${tNum})</strong>` : `Поиск на трекерах: <strong>Часть ${tNum} (ТВ-${tNum})</strong>`}</span>
+          <span><strong>${idx + 1}.</strong> ${CURRENT_LANG === "en" ? `Target on trackers: <strong>${targetDesc}</strong>` : `Поиск на трекерах: <strong>${targetDesc}</strong>`}</span>
           <span style="color:var(--text-muted);">(${CURRENT_LANG === "en" ? "specify episode range" : "укажите диапазон серий"})</span>
         </div>
       `;
@@ -10960,7 +12277,7 @@ function updateSeasonSplitPreview() {
 
     return `
       <div class="season-split-preview-row">
-        <span><strong>${idx + 1}.</strong> ${CURRENT_LANG === "en" ? `Search as <strong>Part ${tNum} (TV-${tNum})</strong>:` : `Искать как <strong>ТВ-${tNum} (Сезон ${tNum})</strong>:`}</span>
+        <span><strong>${idx + 1}.</strong> ${CURRENT_LANG === "en" ? `Search as <strong>${targetDesc}</strong>:` : `Искать как <strong>${targetDesc}</strong>:`}</span>
         <span>${CURRENT_LANG === "en" ? "release" : "раздача"} <code>${relEpStr}</code></span>
         <span class="season-split-preview-arrow">→</span>
         <span>${CURRENT_LANG === "en" ? "import into library as" : "в библиотеку как"} <code>${libEpStr}</code></span>
@@ -10989,10 +12306,12 @@ async function saveSeasonSplit() {
       const start = (p.episode_start != null && p.episode_start !== "") ? parseInt(p.episode_start, 10) : null;
       const end = (p.episode_end != null && p.episode_end !== "") ? parseInt(p.episode_end, 10) : null;
       const offset = start != null ? Math.max(0, start - 1) : 0;
+      const isOna = (p.part_type === "ona" || p.part_type === "ova");
+      const targetNum = isOna ? 0 : ((p.target_number != null && !isNaN(p.target_number)) ? parseInt(p.target_number, 10) : 1);
 
       return {
         part_type: p.part_type || "season",
-        target_number: p.target_number || 1,
+        target_number: targetNum,
         episode_start: start,
         episode_end: end,
         episode_offset: offset,
@@ -11338,6 +12657,31 @@ function renderSeasonBlock(seasonNumber, episodes, canManageLib = true, canSearc
             <i data-lucide="${progressIcon}"></i>
             <span>${downloaded}/${totalEps} ${t("status.downloaded")}</span>
           </span>
+          ${(() => {
+            if (seasonNumber === 0) return "";
+            const split = (show && show.season_splits) ? show.season_splits.find(s => s.season_number === seasonNumber) : null;
+            if (!split) return "";
+            const parts = split.parts || [];
+            const summary = parts.map(p => {
+              let typeLabel = "ТВ";
+              if (p.part_type === "cour") typeLabel = "Кур";
+              else if (p.part_type === "part") typeLabel = "Часть";
+              else if (p.part_type === "ona") typeLabel = "ONA";
+              else if (p.part_type === "ova") typeLabel = "OVA";
+              const isOna = (p.part_type === "ona" || p.part_type === "ova" || p.target_number === 0);
+              const targetStr = isOna ? "" : `-${p.target_number}`;
+              const range = (p.episode_start && p.episode_end) ? `${p.episode_start}–${p.episode_end}` : "";
+              const offStr = (p.episode_offset && p.episode_offset > 0) ? ` (+${p.episode_offset})` : "";
+              return `${typeLabel}${targetStr}${range ? `: ${range}` : ""}${offStr}`;
+            }).join(" • ");
+            return `
+              <span class="season-split-header-badge" onclick="event.stopPropagation(); openSeasonSplitModal(${targetShowId}, ${split.id}, ${seasonNumber})"
+                title="${CURRENT_LANG === 'en' ? 'Season Splitter active (click to edit)' : 'Активен разделитель сезона (нажмите для редактирования)'}">
+                <i data-lucide="layers" class="ico-xxs"></i>
+                <span>${CURRENT_LANG === 'en' ? 'Split' : 'Разделитель'}: ${summary}</span>
+              </span>
+            `;
+          })()}
         </div>
         <div class="season-header-actions" onclick="event.stopPropagation()">
           <div class="season-main-buttons">
@@ -11356,6 +12700,8 @@ function renderSeasonBlock(seasonNumber, episodes, canManageLib = true, canSearc
           </div>
           ${canManageLib ? `
           <div class="season-icon-buttons">
+            ${seasonNumber > 0 && show && show.content_type !== "movie" ? `
+            <button class="btn-icon-only" title="${CURRENT_LANG === 'en' ? `Season Splitter for season ${seasonNumber}` : `Разделитель для сезона ${seasonNumber}`}" onclick="event.stopPropagation(); openSeasonSplitModal(${targetShowId}, null, ${seasonNumber})"><i data-lucide="split" class="ico-xs"></i></button>` : ""}
             <button class="btn-icon-only" title="${CURRENT_LANG === 'en' ? 'Mark season for quality upgrade' : 'Поставить весь сезон на обновление качества'}" onclick="toggleSeasonUpgrade(${seasonNumber}, ${targetShowId})"><i data-lucide="arrow-up-circle" class="ico-xs"></i></button>
             <button class="btn-icon-only" title="${t("action.monitor_season")}" onclick="setSeasonMonitor(${seasonNumber}, true)"><i data-lucide="bookmark" class="ico-xs"></i></button>
             <button class="btn-icon-only" title="${t("action.unmonitor_season")}" onclick="setSeasonMonitor(${seasonNumber}, false)"><i data-lucide="bookmark-minus" class="ico-xs"></i></button>
@@ -12339,7 +13685,7 @@ async function executeShowRemapSearch() {
             ${!r.poster_url ? `<div class="metadata-poster-fallback" style="font-size:32px;">${escapeHtml((r.title || '?')[0].toUpperCase())}</div>` : ""}
             <div class="metadata-poster-top">
               ${r.year ? `<span class="meta-badge-glass"><i data-lucide="calendar" style="width:11px; height:11px;"></i>${escapeHtml(String(r.year))}</span>` : ""}
-              ${r.rating ? `<span class="meta-badge-glass meta-rating"><i data-lucide="star" style="width:11px; height:11px;"></i>${Number(r.rating).toFixed(1)}</span>` : ""}
+              ${r.rating ? `<span class="meta-badge-glass meta-rating"><i data-lucide="award" style="width:11px; height:11px;"></i>${Number(r.rating).toFixed(1)}</span>` : ""}
             </div>
             <div class="metadata-poster-bottom">
               <div class="metadata-poster-title" style="font-size:12px;">${escapeHtml(r.title)}</div>
@@ -13885,7 +15231,7 @@ function renderInteractiveSearchHeader() {
   const favoriteStatus = favoriteStatuses[favorite?.last_check_status] || (CURRENT_LANG === "en" ? "Awaiting first check" : "Ожидает первой проверки");
   const favoriteHtml = favorite ? `
     <div class="hint" style="display:flex; align-items:center; gap:8px; min-width:0;">
-      <i data-lucide="star" class="ico-xs"></i>
+      <i data-lucide="pin" class="ico-xs"></i>
       <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(favorite.title)}">${CURRENT_LANG === "en" ? "Following" : "Отслеживается"}: ${escapeHtml(favorite.title)}</span>
       <span class="badge badge-secondary" title="${favorite.last_checked_at ? escapeHtml(favorite.last_checked_at) : ''}">${favoriteStatus}</span>
       <button type="button" class="btn btn-secondary btn-small" onclick="unpinInteractiveFavorite(${state.season})">${CURRENT_LANG === "en" ? "Unpin" : "Открепить"}</button>
@@ -14207,7 +15553,7 @@ function renderInteractiveReleaseRow(r) {
         <div style="display:inline-flex; align-items:center; gap:4px; justify-content:flex-end;">
           <button class="btn btn-secondary btn-small" title="${CURRENT_LANG === 'en' ? 'Inspect release' : 'Проверить релиз'}" onclick="openReleaseInspectorFromSearch(${INTERACTIVE_SEARCH_STATE.results.indexOf(r)})" style="padding:4px 6px;"><i data-lucide="scan-search" class="ico-xs"></i></button>
           <button class="btn ${grabBtnClass} btn-small" onclick='grabRelease(this, ${showId}, ${JSON.stringify(r).replace(/'/g, "&apos;")})'>${grabBtnText}</button>
-          ${canPin ? `<button type="button" class="btn btn-secondary btn-small" title="${CURRENT_LANG === 'en' ? 'Follow only this release for season ' : 'Отслеживать только эту раздачу для сезона '}${favoriteSeason}" onclick="pinInteractiveFavorite(this, ${INTERACTIVE_SEARCH_STATE.results.indexOf(r)}, ${favoriteSeason})" ${isFavorite ? "disabled" : ""}><i data-lucide="star" class="ico-xs"></i>${isFavorite ? " ✓" : ""}</button>` : ""}
+          ${canPin ? `<button type="button" class="btn btn-secondary btn-small" title="${CURRENT_LANG === 'en' ? 'Follow only this release for season ' : 'Отслеживать только эту раздачу для сезона '}${favoriteSeason}" onclick="pinInteractiveFavorite(this, ${INTERACTIVE_SEARCH_STATE.results.indexOf(r)}, ${favoriteSeason})" ${isFavorite ? "disabled" : ""}><i data-lucide="pin" class="ico-xs"></i>${isFavorite ? " ✓" : ""}</button>` : ""}
           <button class="btn btn-secondary btn-small" title="${CURRENT_LANG === 'en' ? 'Add to blocklist' : 'В черный список'}" onclick='blockReleaseFromSearch(this, ${showId}, ${JSON.stringify(r).replace(/'/g, "&apos;")})' style="padding:4px 6px; color:var(--text-muted);"><i data-lucide="shield-alert" class="ico-xs"></i></button>
         </div>
       </td>
@@ -14525,11 +15871,11 @@ function renderMetadataResultCard(r, index) {
     : (isAnime 
         ? (CURRENT_LANG === 'en' ? 'Anime' : 'Аниме') 
         : (CURRENT_LANG === 'en' ? 'Series' : 'Сериал'));
-  const typeIco = isMovie ? "film" : (isAnime ? "sparkles" : "tv");
+  const typeIco = isMovie ? "film" : (isAnime ? "clapperboard" : "tv");
   const typeClass = isMovie ? "meta-type-movie" : (isAnime ? "meta-type-anime" : "meta-type-series");
 
   const yearStr = r.year ? String(r.year) : "";
-  const ratingStr = r.rating ? `<span class="meta-badge-glass meta-rating"><i data-lucide="star" style="width:11px; height:11px;"></i>${Number(r.rating).toFixed(1)}</span>` : "";
+  const ratingStr = r.rating ? `<span class="meta-badge-glass meta-rating"><i data-lucide="award" style="width:11px; height:11px;"></i>${Number(r.rating).toFixed(1)}</span>` : "";
   const initialLetter = (r.title || "?").trim()[0]?.toUpperCase() || "?";
 
   const bgStyle = r.poster_url ? `style="background-image: url('${r.poster_url}');"` : "";
@@ -14617,6 +15963,11 @@ function renderWizardStep2Content() {
   }
 
   const variants = getTitleVariantsFromResult(r);
+  const activeTitle = WIZARD_STATE.selectedTitle || r.title || "";
+  const byteLen = getUtf8ByteLength(activeTitle);
+  const safeFolder = findSafeWizardFolderName(r, activeTitle);
+  const isFsWarning = byteLen > 220;
+
   const langSwitcherHtml = variants.length > 1 ? `
     <div class="wizard-title-lang-wrap" id="wizard-title-lang-wrap">
       <span class="wizard-title-lang-label">
@@ -14625,19 +15976,38 @@ function renderWizardStep2Content() {
       </span>
       <div class="title-lang-switcher" id="wizard-title-lang-switcher">
         ${variants.map(v => {
-          const isActive = v.title.toLowerCase() === (WIZARD_STATE.selectedTitle || r.title || "").toLowerCase();
+          const isActive = v.title.toLowerCase() === activeTitle.toLowerCase();
+          const vByteLen = getUtf8ByteLength(v.title);
+          const hasFsLimit = vByteLen > 220;
           return `
             <button type="button" class="title-lang-chip ${isActive ? 'active' : ''}" 
               data-title="${escapeHtml(v.title)}" 
               onclick="selectWizardTitle(this)">
               <span class="title-lang-tag">${v.langTag}</span>
               <span class="title-lang-val">${escapeHtml(v.title)}</span>
+              ${hasFsLimit ? `<span class="title-lang-fs-badge" title="${CURRENT_LANG === 'en' ? 'Length > 255B — safe disk folder will be used' : 'Длина > 255 B — папка на диске будет создана с безопасным коротким именем'}">!</span>` : ''}
             </button>
           `;
         }).join("")}
       </div>
     </div>
   ` : "";
+
+  const fsWarningHtml = `
+    <div class="wizard-fs-warning-banner" id="wizard-fs-warning-banner" style="${isFsWarning ? '' : 'display:none;'}">
+      <div class="wizard-fs-warning-icon">
+        <i data-lucide="info"></i>
+      </div>
+      <div class="wizard-fs-warning-body">
+        <div class="wizard-fs-warning-title">${CURRENT_LANG === 'en' ? 'Linux Filesystem Name Limit (NAME_MAX: 255 bytes)' : 'Ограничение длины файловой системы Linux (NAME_MAX: 255 байт)'}</div>
+        <div class="wizard-fs-warning-text" id="wizard-fs-warning-text">
+          ${CURRENT_LANG === 'en' 
+            ? `Selected title takes <strong><span id="wizard-fs-bytes-count">${byteLen}</span> bytes</strong> (Linux filesystem limit is 255 bytes).<br>• In Aliasarr library: <strong>full title is displayed</strong>.<br>• For disk folder and Plex/Jellyfin matching: <code class="mono wizard-fs-folder-code" id="wizard-fs-folder-code">${escapeHtml(safeFolder)}</code>`
+            : `Выбранное русское название занимает <strong><span id="wizard-fs-bytes-count">${byteLen}</span> байт</strong> (лимит файловой системы — 255 байт).<br>• В библиотеке Aliasarr: отображается <strong>полное русское название</strong>.<br>• Для папки на диске и Plex/Jellyfin назначено: <code class="mono wizard-fs-folder-code" id="wizard-fs-folder-code">${escapeHtml(safeFolder)}</code>`}
+        </div>
+      </div>
+    </div>
+  `;
 
   content.innerHTML = `
     <div class="wizard-selected-banner">
@@ -14649,6 +16019,7 @@ function renderWizardStep2Content() {
           <h3 class="wizard-selected-title" id="wizard-selected-title">${escapeHtml(formatShowTitleWithYear(WIZARD_STATE.selectedTitle || r.title, r.year))}</h3>
         </div>
         ${langSwitcherHtml}
+        ${fsWarningHtml}
         <div class="wizard-selected-badges">
           ${r.content_type ? `<span class="meta-badge meta-badge-type ${typeClass}"><i data-lucide="${typeIco}" class="ico-xs"></i>${escapeHtml(typeLabel)}</span>` : ""}
           ${r.year ? `<span class="meta-badge mono"><i data-lucide="calendar" class="ico-xs"></i> ${r.year}</span>` : ""}
@@ -14815,7 +16186,13 @@ async function finishWizard(button) {
         });
       }
 
-      toast((CURRENT_LANG === "en" ? "Added to library: " : "Добавлено в библиотеку: ") + `«${title}»`);
+      const isLongTitle = getUtf8ByteLength(title) > 220;
+      const safeFolder = findSafeWizardFolderName(WIZARD_STATE.selectedResult, title);
+      if (isLongTitle && safeFolder) {
+        toast((CURRENT_LANG === "en" ? "Added to library: " : "Добавлено в библиотеку: ") + `«${title}»` + ` (${CURRENT_LANG === "en" ? "Disk folder" : "Папка на диске"}: «${safeFolder}»)`);
+      } else {
+        toast((CURRENT_LANG === "en" ? "Added to library: " : "Добавлено в библиотеку: ") + `«${title}»`);
+      }
       closeModal("wizard-modal");
       await loadShows();
       switchTab("library");
@@ -16331,7 +17708,7 @@ function openCalendarEventModal(eKey) {
 
   let badgesHtml = `<span class="badge ${catClass}">${catName}</span>`;
   badgesHtml += `<span class="status-pill status-${e.status}">${escapeHtml(calStatusLabel(e.status))}</span>`;
-  if (e.rating) badgesHtml += `<span class="meta-badge meta-badge-rating"><i data-lucide="star" class="ico-xs"></i> ${Number(e.rating).toFixed(1)}</span>`;
+  if (e.rating) badgesHtml += `<span class="meta-badge meta-badge-rating"><i data-lucide="award" class="ico-xs"></i> ${Number(e.rating).toFixed(1)}</span>`;
 
   let releaseBadgesHtml = "";
   if (isMovie && e.release_types && e.release_types.length) {
@@ -17260,7 +18637,7 @@ async function loadGroupedReleaseHistory(page) {
 
     const triggerConfig = {
       add_show: { label: isRu ? "Добавление в библиотеку" : "Added to Library", icon: "plus-circle", cls: "trigger-add" },
-      auto_search: { label: isRu ? "Автопоиск" : "Auto Search", icon: "zap", cls: "trigger-auto" },
+      auto_search: { label: isRu ? "Автопоиск" : "Auto Search", icon: "activity", cls: "trigger-auto" },
       forced_search: { label: isRu ? "Принудительный поиск" : "Forced Search", icon: "refresh-cw", cls: "trigger-auto" },
       manual_search: { label: isRu ? "Ручной поиск" : "Manual Search", icon: "search", cls: "trigger-manual" },
       import: { label: isRu ? "Импорт релиза" : "Release Import", icon: "check-circle", cls: "trigger-import" },
@@ -17311,7 +18688,7 @@ async function loadGroupedReleaseHistory(page) {
         : `${cyclesCount} ${cyclesCount === 1 ? "run" : "runs"}`;
 
       const latestCycle = grp.cycles[0];
-      const trigConf = latestCycle ? (triggerConfig[latestCycle.trigger] || { label: latestCycle.trigger, icon: "zap", cls: "trigger-auto" }) : null;
+      const trigConf = latestCycle ? (triggerConfig[latestCycle.trigger] || { label: latestCycle.trigger, icon: "activity", cls: "trigger-auto" }) : null;
       const trigPill = trigConf
         ? `<span class="badge-tag" style="font-size:11px; display:inline-flex; align-items:center; gap:4px;"><i data-lucide="${trigConf.icon}" style="width:11px; height:11px;"></i> ${trigConf.label}</span>`
         : "";
@@ -17484,7 +18861,7 @@ function openReleaseHistoryDrawer(globalIdx) {
 
   const triggerConfig = {
     add_show: { label: isRu ? "Добавление в библиотеку" : "Added to Library", icon: "plus-circle", cls: "trigger-add" },
-    auto_search: { label: isRu ? "Автопоиск" : "Auto Search", icon: "zap", cls: "trigger-auto" },
+    auto_search: { label: isRu ? "Автопоиск" : "Auto Search", icon: "activity", cls: "trigger-auto" },
     forced_search: { label: isRu ? "Принудительный поиск" : "Forced Search", icon: "refresh-cw", cls: "trigger-auto" },
     manual_search: { label: isRu ? "Ручной поиск" : "Manual Search", icon: "search", cls: "trigger-manual" },
     import: { label: isRu ? "Импорт релиза" : "Release Import", icon: "check-circle", cls: "trigger-import" },
@@ -17493,7 +18870,7 @@ function openReleaseHistoryDrawer(globalIdx) {
 
   const cyclesHtml = grp.cycles.map((cycle, cycleIdx) => {
     const isFirst = cycleIdx === 0;
-    const trigConf = triggerConfig[cycle.trigger] || { label: cycle.trigger || (isRu ? "Запуск" : "Run"), icon: "zap", cls: "trigger-auto" };
+    const trigConf = triggerConfig[cycle.trigger] || { label: cycle.trigger || (isRu ? "Запуск" : "Run"), icon: "activity", cls: "trigger-auto" };
 
     let cycleStatusBadge = "";
     if (cycle.status === "imported") {
@@ -17836,7 +19213,8 @@ async function loadGeneralSettings() {
     if (keyInp) keyInp.value = s.api_key || "";
 
     document.getElementById("setting-language").value = s.language || "ru";
-    document.getElementById("setting-theme").value = s.theme || "dark";
+    const themeEl = document.getElementById("setting-theme");
+    if (themeEl) themeEl.value = normalizeTheme(s.theme || "slate");
     document.getElementById("setting-timezone").value = s.timezone || "UTC";
     APP_TIMEZONE = s.timezone || "UTC";
     localStorage.setItem("vbeacon_timezone", APP_TIMEZONE);
@@ -17886,8 +19264,8 @@ async function loadGeneralSettings() {
       overviewLangEl.value = s.metadata_overview_language;
     }
 
-    applyTheme(s.theme || "dark");
-    applyDesign(s.design_system || localStorage.getItem("aliasarr_design") || "classic");
+    applyTheme(s.theme || "slate");
+    applyDesign(s.design_system || localStorage.getItem("aliasarr_design") || "modern");
     applyLanguage(s.language || "ru");
     applyScrollbarMode(s.scrollbar_mode || localStorage.getItem("aliasarr_scrollbar") || "autohide");
     applyGlassMode(s.glass_mode || localStorage.getItem("aliasarr_glass") || "off");
@@ -17902,8 +19280,10 @@ async function loadGeneralSettings() {
       if (regenBtn) regenBtn.disabled = false;
     }
     updateDesignSettingsUI();
+    updateLiveNamingSimulator();
   } catch (e) {
     updateDesignSettingsUI();
+    updateLiveNamingSimulator();
   }
 
   try {
@@ -17916,12 +19296,12 @@ async function loadGeneralSettings() {
 async function saveInterfaceSettings(btn) {
   await withLoading(btn, async () => {
     try {
-      const language = document.getElementById("setting-language").value;
-      const theme = document.getElementById("setting-theme").value;
-      const scrollbar_mode = document.getElementById("setting-scrollbar")?.value || "autohide";
-      const timezone = document.getElementById("setting-timezone").value;
+      const language = document.getElementById("setting-language")?.value || "ru";
+      const timezone = document.getElementById("setting-timezone")?.value || "UTC";
+      const theme = document.getElementById("setting-theme")?.value || document.documentElement.getAttribute("data-theme") || "slate";
+      const scrollbar_mode = document.getElementById("setting-scrollbar")?.value || document.documentElement.getAttribute("data-scrollbar") || "autohide";
       const design_system = document.documentElement.getAttribute("data-design") || "classic";
-      const glass_mode = document.documentElement.getAttribute("data-glass") || "off";
+      const glass_mode = document.getElementById("setting-glass")?.value || document.documentElement.getAttribute("data-glass") || "off";
       await api("/api/v1/settings", {
         method: "PUT",
         body: JSON.stringify({
@@ -18684,11 +20064,101 @@ function renderTemplatesHelpPreview() {
   }
 }
 
+// =============================================================================
+// SETTINGS HUB 2.0: LIVE NAMING SIMULATOR & SECTION SCROLLING
+// =============================================================================
+
+let currentSimCat = "series";
+
+function switchNamingSimCat(cat) {
+  currentSimCat = cat;
+  document.querySelectorAll(".btn-sim-cat").forEach(btn => {
+    btn.classList.toggle("active", btn.getAttribute("data-sim-cat") === cat);
+  });
+  updateLiveNamingSimulator();
+}
+
+function insertSimToken(token) {
+  const inputId = currentSimCat === "movie" ? "setting-template-movie" : (currentSimCat === "anime" ? "setting-template-anime" : "setting-template-series");
+  const el = document.getElementById(inputId);
+  if (!el) return;
+  const start = el.selectionStart ?? el.value.length;
+  const end = el.selectionEnd ?? el.value.length;
+  const val = el.value;
+  el.value = val.substring(0, start) + token + val.substring(end);
+  el.focus();
+  el.selectionStart = el.selectionEnd = start + token.length;
+  updateLiveNamingSimulator();
+}
+
+function updateLiveNamingSimulator() {
+  const inputId = currentSimCat === "movie" ? "setting-template-movie" : (currentSimCat === "anime" ? "setting-template-anime" : "setting-template-series");
+  const rootId = currentSimCat === "movie" ? "setting-root-movies" : (currentSimCat === "anime" ? "setting-root-anime" : "setting-root-series");
+  const seasonId = currentSimCat === "series" ? "setting-season-folder-series" : "setting-season-folder-anime";
+
+  const templateInput = document.getElementById(inputId);
+  const rootInput = document.getElementById(rootId);
+  const seasonInput = document.getElementById(seasonId);
+
+  const rootEl = document.getElementById("naming-sim-root");
+  const folderEl = document.getElementById("naming-sim-folder");
+  const fileEl = document.getElementById("naming-sim-filename");
+
+  const template = templateInput?.value?.trim() || (currentSimCat === "movie" ? "{Movie Title} ({Release Year}) {Quality Full}" : "{Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}");
+  const root = rootInput?.value?.trim() || (currentSimCat === "movie" ? "/data/movies/" : (currentSimCat === "anime" ? "/data/anime/" : "/data/series/"));
+  const normalizedRoot = root.endsWith("/") ? root : root + "/";
+
+  if (rootEl) rootEl.textContent = normalizedRoot;
+
+  if (folderEl) {
+    if (currentSimCat === "movie") {
+      folderEl.textContent = "Inception (2010)/";
+    } else if (currentSimCat === "anime") {
+      const seasonPattern = seasonInput?.value?.trim() || "Сезон {season}";
+      const seasonFolder = seasonPattern.replace(/\{season(?::\d+)?\}/gi, "01");
+      folderEl.textContent = `Attack on Titan/${seasonFolder}/`;
+    } else {
+      const seasonPattern = seasonInput?.value?.trim() || "Сезон {season}";
+      const seasonFolder = seasonPattern.replace(/\{season(?::\d+)?\}/gi, "01");
+      folderEl.textContent = `Breaking Bad/${seasonFolder}/`;
+    }
+  }
+
+  if (fileEl && typeof formatSonarrTemplatePreview === "function") {
+    try {
+      const rendered = formatSonarrTemplatePreview(template, currentSimCat);
+      fileEl.textContent = rendered ? `${rendered}.mkv` : "Breaking Bad - S01E01 - Pilot [WEBDL-1080p Proper].mkv";
+    } catch (e) {
+      fileEl.textContent = template + ".mkv";
+    }
+  }
+}
+
+function scrollToSettingsCard(cardId, event) {
+  if (event) event.preventDefault();
+  const card = document.getElementById(cardId);
+  if (!card) return;
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.querySelectorAll(".settings-subnav-chip").forEach(chip => {
+    chip.classList.toggle("active", chip.getAttribute("href") === `#${cardId}`);
+  });
+}
+
 // Пересчитываем превью при вводе в поля шаблонов и при смене активного поля справочника
 document.addEventListener("DOMContentLoaded", () => {
-  ["setting-template-series", "setting-template-anime", "setting-template-movie"].forEach(id => {
+  const templateFieldIds = [
+    "setting-template-series", "setting-template-anime", "setting-template-movie",
+    "setting-root-series", "setting-root-anime", "setting-root-movies",
+    "setting-season-folder-series", "setting-season-folder-anime"
+  ];
+  templateFieldIds.forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.addEventListener("input", renderTemplatesHelpPreview);
+    if (el) {
+      el.addEventListener("input", () => {
+        renderTemplatesHelpPreview();
+        updateLiveNamingSimulator();
+      });
+    }
   });
   const targetSelect = document.getElementById("templates-help-target");
   if (targetSelect) targetSelect.addEventListener("change", renderTemplatesHelpPreview);
@@ -19034,6 +20504,7 @@ async function saveSecuritySettings(btn) {
 // =============================================================================
 
 let EDITING_USER_ID = null;
+let EDITING_USER_IS_OWNER = false;
 let RESETTING_PASSWORD_USER_ID = null;
 
 const ROLE_PRESETS_DEF = {
@@ -19181,12 +20652,19 @@ function setRolePresetCardActive(roleKey) {
 }
 
 function selectUserRolePreset(roleKey) {
+  const isEditingSelf = EDITING_USER_ID && CURRENT_USER && CURRENT_USER.id === EDITING_USER_ID;
+  const isTargetOwner = !!EDITING_USER_IS_OWNER;
+  const isCurrentUserOwner = CURRENT_USER ? !!CURRENT_USER.is_owner : false;
+  const blockPermissions = isEditingSelf || isTargetOwner;
+  if (blockPermissions) return;
+
+  if (roleKey === "admin" && !isCurrentUserOwner) {
+    toast(CURRENT_LANG === "en" ? "Only the main administrator can grant the administrator role" : "Назначать администраторов может только главный администратор", true);
+    return;
+  }
+
   setRolePresetCardActive(roleKey);
   const adminCb = document.getElementById("user-form-is-admin");
-  const isEditingSelf = EDITING_USER_ID && CURRENT_USER && CURRENT_USER.id === EDITING_USER_ID;
-  const isOwner = CURRENT_USER && !!CURRENT_USER.is_owner;
-  const blockPermissions = isEditingSelf && !isOwner;
-  if (blockPermissions) return;
 
   if (roleKey === "admin") {
     if (adminCb) adminCb.checked = true;
@@ -19239,6 +20717,8 @@ function onUserPermCheckboxChange() {
 
 function resetUserForm() {
   EDITING_USER_ID = null;
+  EDITING_USER_IS_OWNER = false;
+  const isCurrentUserOwner = CURRENT_USER ? !!CURRENT_USER.is_owner : false;
   const titleEl = document.getElementById("user-form-title");
   if (titleEl) titleEl.textContent = t("users.add_title");
   
@@ -19258,14 +20738,29 @@ function resetUserForm() {
   if (timeoutSel) timeoutSel.value = "43200";
 
   const adminCb = document.getElementById("user-form-is-admin");
-  if (adminCb) { adminCb.checked = false; adminCb.disabled = false; }
+  if (adminCb) {
+    adminCb.checked = false;
+    adminCb.disabled = !isCurrentUserOwner;
+  }
 
   document.querySelectorAll(".user-perm-check").forEach(cb => {
+    cb.checked = false;
     cb.disabled = false;
   });
 
   const roleCards = document.querySelectorAll(".role-preset-card");
-  roleCards.forEach(c => c.style.pointerEvents = "auto");
+  roleCards.forEach(c => {
+    const radio = c.querySelector("input[value='admin']");
+    if (radio && !isCurrentUserOwner) {
+      c.style.pointerEvents = "none";
+      c.style.opacity = "0.5";
+      c.title = CURRENT_LANG === "en" ? "Only the main administrator can create admins" : "Назначать администраторов может только главный администратор";
+    } else {
+      c.style.pointerEvents = "auto";
+      c.style.opacity = "1";
+      c.title = "";
+    }
+  });
 
   selectUserRolePreset("user");
 
@@ -19281,6 +20776,7 @@ function resetUserForm() {
 
 function editUser(u) {
   EDITING_USER_ID = u.id;
+  EDITING_USER_IS_OWNER = !!u.is_owner;
   const titleEl = document.getElementById("user-form-title");
   if (titleEl) titleEl.textContent = t("users.edit_title", { name: u.display_name || u.username });
 
@@ -19297,33 +20793,52 @@ function editUser(u) {
   if (timeoutSel) timeoutSel.value = String(u.session_timeout_minutes || 43200);
 
   const isEditingSelf = CURRENT_USER && CURRENT_USER.id === u.id;
-  const isOwner = CURRENT_USER && !!CURRENT_USER.is_owner;
-  const blockPermissions = isEditingSelf && !isOwner;
+  const isTargetOwner = !!u.is_owner;
+  const isCurrentUserOwner = CURRENT_USER && !!CURRENT_USER.is_owner;
+  const blockPermissions = isEditingSelf || isTargetOwner;
 
   const adminCb = document.getElementById("user-form-is-admin");
   if (adminCb) {
-    adminCb.checked = !!u.is_admin;
-    adminCb.disabled = !!u.is_owner || blockPermissions;
+    adminCb.checked = isTargetOwner || !!u.is_admin;
+    adminCb.disabled = blockPermissions || !isCurrentUserOwner;
   }
 
   const perms = u.permissions || {};
   document.querySelectorAll(".user-perm-check").forEach(cb => {
-    cb.checked = u.is_admin || !!perms[cb.value];
+    cb.checked = isTargetOwner || u.is_admin || !!perms[cb.value];
     cb.disabled = blockPermissions;
   });
 
   const roleCards = document.querySelectorAll(".role-preset-card");
   roleCards.forEach(c => {
-    c.style.pointerEvents = blockPermissions ? "none" : "auto";
+    const radio = c.querySelector("input[value='admin']");
+    if (blockPermissions) {
+      c.style.pointerEvents = "none";
+      c.style.opacity = "0.6";
+      c.title = "";
+    } else if (radio && !isCurrentUserOwner) {
+      c.style.pointerEvents = "none";
+      c.style.opacity = "0.5";
+      c.title = CURRENT_LANG === "en" ? "Only the main administrator can grant admin role" : "Назначать администраторов может только главный администратор";
+    } else {
+      c.style.pointerEvents = "auto";
+      c.style.opacity = "1";
+      c.title = "";
+    }
   });
 
-  const detectedRole = u.role || (u.is_owner || u.is_admin ? "admin" : detectCurrentFormRole());
+  const detectedRole = isTargetOwner ? "admin" : (u.role || (u.is_admin ? "admin" : detectCurrentFormRole()));
   setRolePresetCardActive(detectedRole);
   toggleUserFormAdminMode();
 
   const permHint = document.getElementById("user-form-self-perm-hint");
   if (permHint) {
-    if (blockPermissions) {
+    if (isTargetOwner) {
+      permHint.textContent = CURRENT_LANG === "en"
+        ? "The Main Administrator holds all system permissions. Permission modification is disabled for safety."
+        : "Главный администратор обладает всеми правами системы. Изменение прав заблокировано для безопасности.";
+      permHint.style.display = "block";
+    } else if (isEditingSelf) {
       permHint.textContent = CURRENT_LANG === "en"
         ? "You cannot modify your own permissions or admin role"
         : "Вы не можете изменять собственные права доступа и роль администратора";
@@ -19422,7 +20937,9 @@ async function loadUsers() {
         : `<span class="badge badge-secondary" style="opacity:0.65;">${t("users.2fa_disabled")}</span>`;
       const lastLogin = u.last_login_at ? formatDateTZ(u.last_login_at) : `<span style="color:var(--text-muted)">${t("users.never_logged_in")}</span>`;
 
-      const canManageThisUser = !u.is_owner || isCurrentUserOwner;
+      const isSelf = CURRENT_USER && CURRENT_USER.id === u.id;
+      const isTargetOwner = !!u.is_owner;
+      const isTargetAdmin = !!u.is_admin;
 
       // Пользователи не могут видеть api-key друг друга, кроме главного администратора
       let apiKeyActionHtml = "";
@@ -19435,14 +20952,33 @@ async function loadUsers() {
       }
 
       // Кнопки 2FA:
+      // Главный администратор может управлять 2FA всех.
+      // Назначенные администраторы могут управлять 2FA только обычных пользователей (не других админов и не владельца).
+      const canManageTotp = isCurrentUserOwner || (!isTargetOwner && !isTargetAdmin);
       let totpActionHtml = "";
-      if (canManageThisUser) {
+      if (canManageTotp) {
         if (is2FA) {
           totpActionHtml = `<button class="btn btn-secondary btn-small danger" title="${CURRENT_LANG === 'en' ? 'Disable 2FA for user' : 'Отключить 2FA для пользователя'}" onclick="adminResetUser2FA(${u.id}, '${escapeHtml(u.username)}')"><i data-lucide="shield-off" class="ico-sm"></i></button>`;
         } else {
           totpActionHtml = `<button class="btn btn-secondary btn-small" title="${CURRENT_LANG === 'en' ? 'Setup 2FA for user' : 'Настроить 2FA для пользователя'}" onclick="adminSetupUser2FA(${u.id}, '${escapeHtml(u.username)}')"><i data-lucide="shield-check" class="ico-sm"></i></button>`;
         }
       }
+
+      // Кнопка сброса пароля:
+      // Главный админ может сбросить пароль любому.
+      // Суб-админ НЕ может сбросить пароль владельцу или другому админу.
+      const canResetPwd = isCurrentUserOwner || (!isTargetOwner && !isTargetAdmin);
+
+      // Кнопка редактирования:
+      // Главный админ может редактировать любого (включая себя для имени/таймаута).
+      // Суб-админ может редактировать себя (для имени/таймаута) и обычных пользователей, но НЕ других админов и НЕ владельца.
+      const canEditUser = isCurrentUserOwner || !isTargetAdmin || isSelf;
+
+      // Кнопка удаления:
+      // Нельзя удалить владельца.
+      // Нельзя удалить себя.
+      // Суб-админ НЕ может удалить другого админа.
+      const canDeleteUser = !isTargetOwner && !isSelf && (isCurrentUserOwner || !isTargetAdmin);
 
       return `
         <tr>
@@ -19459,9 +20995,9 @@ async function loadUsers() {
             <div class="row-actions">
               ${apiKeyActionHtml}
               ${totpActionHtml}
-              ${canManageThisUser ? `<button class="btn btn-secondary btn-small" title="${t("users.btn_reset_pwd")}" onclick="openUserPasswordResetModal(${u.id}, '${escapeHtml(u.username)}')"><i data-lucide="lock" class="ico-sm"></i></button>` : ""}
-              ${canManageThisUser ? `<button class="btn-icon-only" title="${t("common.edit")}" onclick='editUser(${JSON.stringify(u).replace(/'/g, "&apos;")})'><i data-lucide="edit-2" class="ico-sm"></i></button>` : ""}
-              ${!u.is_owner && (!CURRENT_USER || CURRENT_USER.id !== u.id) ? `<button class="btn-icon-only danger" title="${t("common.delete")}" onclick="removeUser(${u.id}, '${escapeHtml(u.username)}')"><i data-lucide="trash-2" class="ico-sm"></i></button>` : ""}
+              ${canResetPwd ? `<button class="btn btn-secondary btn-small" title="${t("users.btn_reset_pwd")}" onclick="openUserPasswordResetModal(${u.id}, '${escapeHtml(u.username)}')"><i data-lucide="lock" class="ico-sm"></i></button>` : ""}
+              ${canEditUser ? `<button class="btn-icon-only" title="${t("common.edit")}" onclick='editUser(${JSON.stringify(u).replace(/'/g, "&apos;")})'><i data-lucide="edit-2" class="ico-sm"></i></button>` : ""}
+              ${canDeleteUser ? `<button class="btn-icon-only danger" title="${t("common.delete")}" onclick="removeUser(${u.id}, '${escapeHtml(u.username)}')"><i data-lucide="trash-2" class="ico-sm"></i></button>` : ""}
             </div>
           </td>
         </tr>
@@ -19493,15 +21029,23 @@ async function submitUser() {
 
   try {
     if (EDITING_USER_ID) {
+      const isEditingSelf = CURRENT_USER && CURRENT_USER.id === EDITING_USER_ID;
+      const isTargetOwner = !!EDITING_USER_IS_OWNER;
+
+      const payload = {
+        display_name: displayName || username,
+        session_timeout_minutes: sessionTimeout,
+      };
+
+      if (!isEditingSelf && !isTargetOwner) {
+        payload.role = role;
+        payload.is_admin = isAdmin;
+        payload.permissions = perms;
+      }
+
       await api(`/api/v1/users/${EDITING_USER_ID}`, {
         method: "PUT",
-        body: JSON.stringify({
-          display_name: displayName || username,
-          role: role,
-          is_admin: isAdmin,
-          permissions: perms,
-          session_timeout_minutes: sessionTimeout,
-        }),
+        body: JSON.stringify(payload),
       });
       toast(t("settings.toast_saved"));
     } else {
@@ -23827,6 +25371,7 @@ function renderTasksStatusWidget(data) {
   const textEl = document.getElementById("tasks-status-text");
   const subEl = document.getElementById("tasks-status-sub");
   const badge = document.getElementById("tasks-count-badge");
+  const hudPct = document.getElementById("tasks-hud-pct");
 
   if (!widget || !textEl) return;
 
@@ -23865,6 +25410,16 @@ function renderTasksStatusWidget(data) {
     const pct = (latest.progress !== null && latest.progress !== undefined) ? Math.min(100, Math.max(0, Math.round(latest.progress * 100))) : null;
     const pctBadge = pct !== null ? `<span class="tasks-status-progress-badge">${pct}%</span>` : "";
 
+    if (hudPct) {
+      if (pct !== null) {
+        hudPct.textContent = `${pct}%`;
+        hudPct.style.display = "inline-block";
+      } else {
+        hudPct.textContent = "";
+        hudPct.style.display = "none";
+      }
+    }
+
     textEl.innerHTML = `${escapeHtml(translateLogMessage(latest.title) || t("tasks.status_running"))}${pctBadge}`;
     if (subEl) {
       subEl.style.display = "block";
@@ -23875,6 +25430,10 @@ function renderTasksStatusWidget(data) {
     if (spinner) spinner.style.display = "none";
     if (idleIcon) idleIcon.style.display = "inline-block";
     if (badge) badge.style.display = "none";
+    if (hudPct) {
+      hudPct.textContent = "";
+      hudPct.style.display = "none";
+    }
 
     // Если недавно (менее 15 сек назад) завершилась задача — кратко показываем статус
     const latestRecent = recent.length > 0 ? recent[0] : null;
@@ -24190,14 +25749,37 @@ function updateLibraryTasksProgress(data) {
 function toggleTasksPopup(event) {
   if (event) event.stopPropagation();
   const popup = document.getElementById("tasks-popup");
+  const overlay = document.getElementById("tasks-drawer-overlay");
   if (!popup) return;
-  const isShown = popup.style.display !== "none";
-  if (isShown) {
-    popup.style.display = "none";
+
+  const isDrawerMode = (document.documentElement.getAttribute("data-tasks-view") === "drawer") ||
+                       (popup.getAttribute("data-view") === "drawer") ||
+                       (popup.classList.contains("as-drawer"));
+
+  if (isDrawerMode) {
+    const isDrawerOpen = popup.classList.contains("drawer-open");
+    if (isDrawerOpen) {
+      popup.classList.remove("drawer-open");
+      if (overlay) overlay.classList.remove("open");
+    } else {
+      popup.style.display = "flex";
+      void popup.offsetWidth;
+      popup.classList.add("drawer-open");
+      if (overlay) overlay.classList.add("open");
+      loadTasksStatus(true);
+      if (window.lucide) lucide.createIcons();
+    }
   } else {
-    popup.style.display = "flex";
-    loadTasksStatus(true);
-    if (window.lucide) lucide.createIcons();
+    if (overlay) overlay.classList.remove("open");
+    popup.classList.remove("drawer-open");
+    const isShown = popup.style.display !== "none";
+    if (isShown) {
+      popup.style.display = "none";
+    } else {
+      popup.style.display = "flex";
+      loadTasksStatus(true);
+      if (window.lucide) lucide.createIcons();
+    }
   }
 }
 
@@ -24234,15 +25816,28 @@ function restartTasksPolling(intervalMs) {
   TASKS_POLL_INTERVAL = setInterval(() => loadTasksStatus(false), intervalMs);
 }
 
-// Закрываем всплывающее окно задач и вкладыши ссылок при клике вне их
+// Закрываем всплывающее окно / Drawer задач и вкладыши ссылок при клике вне их
 document.addEventListener("click", (e) => {
   const popup = document.getElementById("tasks-popup");
   const widget = document.getElementById("tasks-status-widget");
-  if (popup && popup.style.display !== "none") {
-    if (!popup.contains(e.target) && (!widget || !widget.contains(e.target))) {
-      popup.style.display = "none";
+  const overlay = document.getElementById("tasks-drawer-overlay");
+
+  if (popup) {
+    const isDrawerMode = popup.classList.contains("as-drawer") || popup.getAttribute("data-view") === "drawer";
+    if (isDrawerMode) {
+      if (popup.classList.contains("drawer-open")) {
+        if (!popup.contains(e.target) && (!widget || !widget.contains(e.target))) {
+          popup.classList.remove("drawer-open");
+          if (overlay) overlay.classList.remove("open");
+        }
+      }
+    } else if (popup.style.display !== "none") {
+      if (!popup.contains(e.target) && (!widget || !widget.contains(e.target))) {
+        popup.style.display = "none";
+      }
     }
   }
+
   if (!e.target.closest(".show-links-dropdown-wrapper")) {
     document.querySelectorAll(".show-links-popover.is-open").forEach(pop => pop.classList.remove("is-open"));
   }
@@ -24280,15 +25875,62 @@ document.addEventListener("keydown", (e) => {
       }
     }
   }
-  if (e.key === "Escape") {
-    const spotlightModal = document.getElementById("spotlight-modal");
-    if (spotlightModal && spotlightModal.classList.contains("open")) {
-      closeSpotlightCommandPalette();
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    const collModal = document.getElementById("collection-modal");
+    const showModal = document.getElementById("show-modal");
+    const tag = (document.activeElement && document.activeElement.tagName) || "";
+    if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
+      if (collModal && collModal.classList.contains("active")) {
+        e.preventDefault();
+        navigateCollectionModal(e.key === "ArrowLeft" ? -1 : 1);
+      } else if (showModal && showModal.classList.contains("active")) {
+        e.preventDefault();
+        navigateShowModal(e.key === "ArrowLeft" ? -1 : 1);
+      }
     }
-    document.querySelectorAll(".show-links-popover.is-open").forEach(pop => pop.classList.remove("is-open"));
+  }
+  if (e.key === "Escape") {
+    // 1. Поповеры и контекстные выпадающие меню (наивысший локальный приоритет)
+    const openPopovers = document.querySelectorAll(".show-links-popover.is-open");
+    if (openPopovers.length > 0) {
+      e.preventDefault();
+      openPopovers.forEach(pop => pop.classList.remove("is-open"));
+      return;
+    }
+
+    const servarrSearchBox = document.getElementById("servarr-search-results");
+    if (servarrSearchBox && servarrSearchBox.style.display !== "none") {
+      e.preventDefault();
+      servarrSearchBox.style.display = "none";
+      const sInput = document.getElementById("servarr-search-input");
+      if (sInput) sInput.blur();
+      return;
+    }
+
+    // 2. Выдвижные дроверы и попап задач
     const drawer = document.getElementById("release-history-drawer");
     if (drawer && drawer.classList.contains("open")) {
+      e.preventDefault();
       closeReleaseHistoryDrawer();
+      return;
+    }
+
+    const tasksPopup = document.getElementById("tasks-popup");
+    const tasksOverlay = document.getElementById("tasks-drawer-overlay");
+    if (tasksPopup && (tasksPopup.classList.contains("drawer-open") || tasksPopup.style.display !== "none")) {
+      e.preventDefault();
+      tasksPopup.classList.remove("drawer-open");
+      tasksPopup.style.display = "none";
+      if (tasksOverlay) tasksOverlay.classList.remove("open");
+      return;
+    }
+
+    // 3. Активные модальные окна (закрытие верхнего окна по LIFO-стеку)
+    const topModalId = getTopActiveModal();
+    if (topModalId) {
+      e.preventDefault();
+      closeActiveModalById(topModalId);
+      return;
     }
   }
 });
@@ -24296,7 +25938,16 @@ document.addEventListener("keydown", (e) => {
 // ---------- INIT ----------
 document.querySelectorAll(".modal-overlay").forEach(overlay => {
   overlay.addEventListener("click", (e) => {
-    if (e.target === overlay) closeModal(overlay.id);
+    if (e.target === overlay) {
+      if (overlay.id === "confirm-modal") {
+        const cancelBtn = document.getElementById("confirm-cancel-btn");
+        if (cancelBtn) {
+          cancelBtn.click();
+          return;
+        }
+      }
+      closeModal(overlay.id);
+    }
   });
 });
 
@@ -24313,7 +25964,10 @@ async function startApp() {
     if (s && s.language) {
       applyLanguage(s.language);
     }
-    if (s && s.theme) {
+    if (typeof loadStudioStateFromStorage === "function") {
+      loadStudioStateFromStorage(s?.theme_studio_config, s?.custom_themes);
+    }
+    if (s && s.theme && s.design_system !== "studio") {
       applyTheme(s.theme);
     }
     if (s && s.design_system) {
@@ -25288,7 +26942,19 @@ function _servarrNormalize(v) {
   return String(v || "").toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
-async function onServarrSearchInput() {
+let _SERVARR_SEARCH_DEBOUNCE_TIMER = null;
+
+function onServarrSearchInput() {
+  if (_SERVARR_SEARCH_DEBOUNCE_TIMER) {
+    clearTimeout(_SERVARR_SEARCH_DEBOUNCE_TIMER);
+  }
+  _SERVARR_SEARCH_DEBOUNCE_TIMER = setTimeout(() => {
+    _SERVARR_SEARCH_DEBOUNCE_TIMER = null;
+    _runServarrSearch();
+  }, 120);
+}
+
+async function _runServarrSearch() {
   const input = document.getElementById("servarr-search-input");
   const box = document.getElementById("servarr-search-results");
   if (!input || !box) return;
@@ -25334,7 +27000,7 @@ function renderServarrSearchResults(q) {
   if (_SERVARR_SEARCH_ITEMS.length) {
     html += `<div class="servarr-search-section">${escapeHtml(t("servarr.search_existing"))}</div><ul class="servarr-search-list">`;
     _SERVARR_SEARCH_ITEMS.forEach((show, idx) => {
-      const poster = show.poster_url ? `<img class="servarr-search-poster" src="${escapeHtml(show.poster_url)}" alt="" loading="lazy">` : `<div class="servarr-search-poster"></div>`;
+      const poster = show.poster_url ? `<img class="servarr-search-poster" src="${escapeHtml(show.poster_url)}" alt="" loading="lazy" decoding="async">` : `<div class="servarr-search-poster"></div>`;
       const year = show.year ? ` (${show.year})` : "";
       const typeKey = show.content_type === "movie" ? "library.filter_movies" : (show.content_type === "anime" ? "library.filter_anime" : "library.filter_series");
       html += `<li class="servarr-search-item${idx === _SERVARR_SEARCH_INDEX ? " highlighted" : ""}" onmousedown="event.preventDefault(); openServarrSearchResult(${idx})">
@@ -25378,6 +27044,10 @@ function onServarrSearchKeyDown(e) {
 }
 
 function _servarrResetSearch() {
+  if (_SERVARR_SEARCH_DEBOUNCE_TIMER) {
+    clearTimeout(_SERVARR_SEARCH_DEBOUNCE_TIMER);
+    _SERVARR_SEARCH_DEBOUNCE_TIMER = null;
+  }
   const input = document.getElementById("servarr-search-input");
   const box = document.getElementById("servarr-search-results");
   if (input) { input.value = ""; input.blur(); }
@@ -25444,9 +27114,71 @@ function closeServarrActionsMenu() {
   if (menu) menu.style.display = "none";
 }
 
+function toggleNavMoreMenu(event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  const dropdown = document.getElementById("nav-more-dropdown");
+  if (!dropdown) return;
+  const isOpen = dropdown.classList.contains("open");
+  closeAllTopNavMenus();
+  if (!isOpen) {
+    dropdown.classList.add("open");
+  }
+}
+
+function closeNavMoreMenu() {
+  const dropdown = document.getElementById("nav-more-dropdown");
+  if (dropdown) dropdown.classList.remove("open");
+}
+
+function toggleNavGroupMenu(menuId, event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  const menu = document.getElementById(menuId);
+  const parent = menu ? menu.closest(".nav-group-dropdown") : null;
+  if (!parent) return;
+  const isOpen = parent.classList.contains("open");
+  closeAllTopNavMenus();
+  if (!isOpen) {
+    parent.classList.add("open");
+  }
+}
+
+function closeAllTopNavMenus() {
+  document.querySelectorAll(".nav-more-dropdown.open, .nav-group-dropdown.open").forEach(el => {
+    el.classList.remove("open");
+  });
+}
+
+function syncTopNavActiveState(tabId) {
+  const moreTabs = ["blocklist", "history", "logs", "backup", "design-studio", "settings"];
+  const moreTrigger = document.getElementById("nav-more-trigger");
+  if (moreTrigger) moreTrigger.classList.toggle("active", moreTabs.includes(tabId));
+
+  const mediaTabs = ["library", "collections"];
+  const monitoringTabs = ["dashboard", "calendar", "activity", "history"];
+  const toolsTabs = ["blocklist", "logs", "backup", "design-studio", "settings"];
+
+  const mediaTrigger = document.querySelector("#nav-group-media .nav-group-trigger");
+  if (mediaTrigger) mediaTrigger.classList.toggle("active", mediaTabs.includes(tabId));
+
+  const monitoringTrigger = document.querySelector("#nav-group-monitoring .nav-group-trigger");
+  if (monitoringTrigger) monitoringTrigger.classList.toggle("active", monitoringTabs.includes(tabId));
+
+  const toolsTrigger = document.querySelector("#nav-group-tools .nav-group-trigger");
+  if (toolsTrigger) toolsTrigger.classList.toggle("active", toolsTabs.includes(tabId));
+}
+
 document.addEventListener("click", (e) => {
   const wrap = document.getElementById("servarr-actions-menu");
   if (wrap && !wrap.contains(e.target)) closeServarrActionsMenu();
+  if (!e.target.closest(".nav-more-dropdown") && !e.target.closest(".nav-group-dropdown")) {
+    closeAllTopNavMenus();
+  }
 });
 
 // Вложенные пункты сайдбара (как у Sonarr: Settings → Media Management, Profiles, ...).
@@ -25570,11 +27302,1953 @@ function servarrSyncSubnav() {
   });
 }
 
+// ===========================================================================
+// ДИЗАЙН-СТУДИЯ И ТРАНСФОРМАЦИЯ КАРКАСА (DESIGN & LAYOUT STUDIO MODULE)
+// ===========================================================================
+
+const STUDIO_PRESETS = [
+  {
+    id: "cyber-neon",
+    name: "Cyber Neon",
+    desc: "Фирменный стиль Aliasarr: бирюзовый неон и сбалансированное стекло",
+    base: "slate",
+    accent: "#00F0FF",
+    shell: "sidebar-left",
+    density: "comfortable",
+    poster_size: "md",
+    card_style: "neoglass",
+    container_width: "fluid",
+    radius: 12,
+    blur: 16,
+    opacity: 85,
+    glow: 2,
+    palette: ["#0b0f19", "#121824", "#00F0FF", "#6366f1"],
+  },
+  {
+    id: "vanguard-luxe",
+    name: "Vanguard Luxe",
+    desc: "Глубокий полуночный индиго, мягкие скругления 18px и фиолетовый неон",
+    base: "midnight",
+    accent: "#6838F7",
+    shell: "sidebar-left",
+    density: "comfortable",
+    poster_size: "md",
+    card_style: "neoglass",
+    container_width: "fluid",
+    radius: 18,
+    blur: 20,
+    opacity: 80,
+    glow: 3,
+    palette: ["#0f1048", "#161853", "#6838F7", "#00F0FF"],
+  },
+  {
+    id: "oled-black",
+    name: "OLED True Black",
+    desc: "Абсолютно черный 0% фон для идеального контраста и экономии энергии",
+    base: "pitch-black",
+    accent: "#00F0FF",
+    shell: "mini-sidebar",
+    density: "compact",
+    poster_size: "sm",
+    card_style: "minimal",
+    container_width: "fluid",
+    radius: 8,
+    blur: 0,
+    opacity: 100,
+    glow: 1,
+    palette: ["#000000", "#0e0e11", "#00F0FF", "#ffffff"],
+  },
+  {
+    id: "obsidian-aurora",
+    name: "Obsidian Aurora",
+    desc: "Изумрудный неон на глубоком графитовом фоне с парящим островом меню",
+    base: "obsidian",
+    accent: "#00F5D4",
+    shell: "floating-dock",
+    density: "comfortable",
+    poster_size: "md",
+    card_style: "neoglass",
+    container_width: "fluid",
+    radius: 16,
+    blur: 18,
+    opacity: 85,
+    glow: 2,
+    palette: ["#032015", "#064e3b", "#00F5D4", "#8B5CF6"],
+  },
+  {
+    id: "nord-frost",
+    name: "Nord Frost",
+    desc: "Ледяной синий акцент, верхняя шапка и кинематографичный вид карточек",
+    base: "slate",
+    accent: "#0EA5E9",
+    shell: "top-nav",
+    density: "comfortable",
+    poster_size: "lg",
+    card_style: "cinematic",
+    container_width: "boxed",
+    radius: 12,
+    blur: 14,
+    opacity: 90,
+    glow: 1,
+    palette: ["#0b1320", "#162236", "#0EA5E9", "#38BDF8"],
+  },
+  {
+    id: "dracula-vamp",
+    name: "Dracula Midnight",
+    desc: "Культовая палитра: глубокий фиолетовый, пастельный розовый и темный цинк",
+    base: "zinc",
+    accent: "#BD93F9",
+    shell: "sidebar-left",
+    density: "comfortable",
+    poster_size: "md",
+    card_style: "neoglass",
+    container_width: "fluid",
+    radius: 14,
+    blur: 16,
+    opacity: 85,
+    glow: 2,
+    palette: ["#21222c", "#282a36", "#bd93f9", "#ff79c6"],
+  },
+  {
+    id: "sunset-amber",
+    name: "Sunset Amber",
+    desc: "Теплый янтарно-золотой акцент на матовой каменной подложке",
+    base: "stone",
+    accent: "#F59E0B",
+    shell: "top-nav",
+    density: "comfortable",
+    poster_size: "md",
+    card_style: "cinematic",
+    container_width: "boxed",
+    radius: 12,
+    blur: 12,
+    opacity: 90,
+    glow: 2,
+    palette: ["#1c1917", "#292524", "#F59E0B", "#EF4444"],
+  },
+  {
+    id: "polar-light",
+    name: "Polar Light",
+    desc: "Свежий светлый интерфейс с контрастными карточками и индиго-акцентом",
+    base: "clean-light",
+    accent: "#4F46E5",
+    shell: "top-nav",
+    density: "comfortable",
+    poster_size: "md",
+    card_style: "minimal",
+    container_width: "boxed",
+    radius: 10,
+    blur: 8,
+    opacity: 95,
+    glow: 0,
+    palette: ["#f8fafc", "#ffffff", "#4F46E5", "#0ea5e9"],
+  },
+];
+
+const STUDIO_BASE_TONES = [
+  { id: "pitch-black", name: "OLED Black", color: "#000000", panel: "#0a0a0d", border: "rgba(255,255,255,0.11)", text: "#f8fafc" },
+  { id: "zinc", name: "Zinc", color: "#09090b", panel: "#141417", border: "rgba(255,255,255,0.08)", text: "#f4f4f5" },
+  { id: "slate", name: "Slate", color: "#0b0f19", panel: "#121824", border: "rgba(255,255,255,0.08)", text: "#f0f6fc" },
+  { id: "stone", name: "Stone", color: "#0c0a09", panel: "#1c1917", border: "rgba(255,255,255,0.08)", text: "#fafaf9" },
+  { id: "obsidian", name: "Obsidian", color: "#032015", panel: "#071f18", border: "rgba(0,245,212,0.15)", text: "#f0f7f6" },
+  { id: "midnight", name: "Midnight", color: "#0f1048", panel: "#161853", border: "rgba(108,62,248,0.25)", text: "#f5f3ff" },
+  { id: "clean-light", name: "Light", color: "#f8fafc", panel: "#ffffff", border: "rgba(0,0,0,0.09)", text: "#0f172a" },
+];
+
+const STUDIO_ACCENTS = [
+  { id: "teal", color: "#00F0FF", name: "Teal Neon" },
+  { id: "purple", color: "#6838F7", name: "Electric Purple" },
+  { id: "rose", color: "#F43F5E", name: "Cyber Rose" },
+  { id: "emerald", color: "#10B981", name: "Emerald" },
+  { id: "amber", color: "#F59E0B", name: "Gold Amber" },
+  { id: "sky", color: "#0EA5E9", name: "Sky Blue" },
+  { id: "crimson", color: "#FF2A4D", name: "Crimson Red" },
+  { id: "lilac", color: "#BD93F9", name: "Lilac" },
+];
+
+const STUDIO_SCROLLBAR_COLORS = [
+  { id: "accent", color: "#00F0FF", name: "Акцент темы" },
+  { id: "teal", color: "#00F0FF", name: "Teal" },
+  { id: "purple", color: "#6838F7", name: "Purple" },
+  { id: "slate", color: "#64748B", name: "Slate Muted" },
+  { id: "rose", color: "#F43F5E", name: "Rose" },
+  { id: "emerald", color: "#10B981", name: "Emerald" },
+  { id: "amber", color: "#F59E0B", name: "Amber" },
+  { id: "white", color: "#E2E8F0", name: "Light Slate" },
+];
+
+let STUDIO_CURRENT_STATE = {
+  preset_id: "cyber-neon",
+  custom_theme_id: null,
+  archetype: "liquid-glass",
+  shell: "sidebar-left",
+  top_nav_layout: "compact-more",
+  top_nav_tasks_mode: "hud",
+  tasks_view_mode: "popup",
+  container_width: "fluid",
+  density: "comfortable",
+  poster_size: "md",
+  card_style: "neoglass",
+  base_tone: "slate",
+  custom_base_tone_color: "#0b0f19",
+  bg_texture: "grain",
+  accent: "#00F0FF",
+  scrollbar_mode: "autohide",
+  scrollbar_color: "accent",
+  scrollbar_custom_color: "#00F0FF",
+  radius: 12,
+  blur: 16,
+  opacity: 85,
+  glow: 2,
+  badge_shape: "pill",
+  badge_style: "frosted",
+  badge_font: "mono",
+  badge_case: "uppercase",
+  badge_color_mode: "semantic",
+  ui_font: "outfit",
+  mono_font: "jetbrains",
+  font_scale: "normal",
+};
+
+const STUDIO_ARCHETYPES = {
+  "liquid-glass": {
+    base_tone: "slate",
+    accent: "#00F0FF",
+    card_style: "neoglass",
+    radius: 16,
+    blur: 24,
+    opacity: 80,
+    glow: 2,
+    badge_shape: "pill",
+    badge_style: "frosted",
+    badge_font: "mono",
+    badge_case: "uppercase",
+    badge_color_mode: "semantic",
+  },
+  "cyber-hud": {
+    base_tone: "pitch-black",
+    accent: "#00F0FF",
+    card_style: "cyber",
+    radius: 0,
+    blur: 0,
+    opacity: 90,
+    glow: 3,
+    badge_shape: "chamfer",
+    badge_style: "outline",
+    badge_font: "mono",
+    badge_case: "uppercase",
+    badge_color_mode: "monochrome",
+  },
+  "oled-void": {
+    base_tone: "pitch-black",
+    accent: "#FFFFFF",
+    card_style: "minimal",
+    radius: 6,
+    blur: 0,
+    opacity: 100,
+    glow: 0,
+    badge_shape: "sharp",
+    badge_style: "subtle",
+    badge_font: "mono",
+    badge_case: "natural",
+    badge_color_mode: "high-contrast",
+  },
+  "retro-crt": {
+    base_tone: "pitch-black",
+    accent: "#F59E0B",
+    card_style: "minimal",
+    radius: 2,
+    blur: 0,
+    opacity: 95,
+    glow: 3,
+    badge_shape: "sharp",
+    badge_style: "outline",
+    badge_font: "mono",
+    badge_case: "uppercase",
+    badge_color_mode: "monochrome",
+  },
+  "nordic-slate": {
+    base_tone: "slate",
+    accent: "#0EA5E9",
+    card_style: "cinematic",
+    radius: 12,
+    blur: 14,
+    opacity: 88,
+    glow: 1,
+    badge_shape: "rounded",
+    badge_style: "frosted",
+    badge_font: "sans",
+    badge_case: "natural",
+    badge_color_mode: "semantic",
+  },
+  "titanium-luxe": {
+    base_tone: "stone",
+    accent: "#EAB308",
+    card_style: "neoglass",
+    radius: 14,
+    blur: 18,
+    opacity: 85,
+    glow: 2,
+    badge_shape: "pill",
+    badge_style: "solid",
+    badge_font: "sans",
+    badge_case: "uppercase",
+    badge_color_mode: "semantic",
+  },
+};
+
+let STUDIO_CUSTOM_THEMES = [];
+let STUDIO_PREVIEW_MODE = "card";
+let STUDIO_INITIALIZED = false;
+
+function loadStudioStateFromStorage(serverConfig = null, serverThemes = null) {
+  try {
+    if (serverConfig && typeof serverConfig === "object" && Object.keys(serverConfig).length > 0) {
+      STUDIO_CURRENT_STATE = { ...STUDIO_CURRENT_STATE, ...serverConfig };
+    }
+    if (serverThemes && Array.isArray(serverThemes) && serverThemes.length > 0) {
+      STUDIO_CUSTOM_THEMES = serverThemes;
+    }
+    const savedConfig = localStorage.getItem("aliasarr_studio_config");
+    if (savedConfig) {
+      const parsed = JSON.parse(savedConfig);
+      if (parsed && typeof parsed === "object") {
+        STUDIO_CURRENT_STATE = { ...STUDIO_CURRENT_STATE, ...parsed };
+      }
+    } else {
+      const s = localStorage.getItem("aliasarr_shell");
+      if (s) STUDIO_CURRENT_STATE.shell = s;
+      const cw = localStorage.getItem("aliasarr_container_width");
+      if (cw) STUDIO_CURRENT_STATE.container_width = cw;
+      const d = localStorage.getItem("aliasarr_density");
+      if (d) STUDIO_CURRENT_STATE.density = d;
+      const ps = localStorage.getItem("aliasarr_poster_size");
+      if (ps) STUDIO_CURRENT_STATE.poster_size = ps;
+      const cs = localStorage.getItem("aliasarr_card_style");
+      if (cs) STUDIO_CURRENT_STATE.card_style = normalizeCardStyle(cs);
+      const arch = localStorage.getItem("aliasarr_archetype");
+      if (arch) STUDIO_CURRENT_STATE.archetype = arch;
+      const uif = localStorage.getItem("aliasarr_ui_font");
+      if (uif) STUDIO_CURRENT_STATE.ui_font = uif;
+      const mf = localStorage.getItem("aliasarr_mono_font");
+      if (mf) STUDIO_CURRENT_STATE.mono_font = mf;
+      const fs = localStorage.getItem("aliasarr_font_scale");
+      if (fs) STUDIO_CURRENT_STATE.font_scale = fs;
+      const bsh = localStorage.getItem("aliasarr_badge_shape");
+      if (bsh) STUDIO_CURRENT_STATE.badge_shape = bsh;
+      const bst = localStorage.getItem("aliasarr_badge_style");
+      if (bst) STUDIO_CURRENT_STATE.badge_style = bst;
+      const bfn = localStorage.getItem("aliasarr_badge_font");
+      if (bfn) STUDIO_CURRENT_STATE.badge_font = bfn;
+      const bcs = localStorage.getItem("aliasarr_badge_case");
+      if (bcs) STUDIO_CURRENT_STATE.badge_case = bcs;
+      const bcl = localStorage.getItem("aliasarr_badge_color");
+      if (bcl) STUDIO_CURRENT_STATE.badge_color_mode = bcl;
+      const tnl = localStorage.getItem("aliasarr_top_nav_layout");
+      if (tnl) STUDIO_CURRENT_STATE.top_nav_layout = tnl;
+      const tnt = localStorage.getItem("aliasarr_top_nav_tasks_mode");
+      if (tnt) STUDIO_CURRENT_STATE.top_nav_tasks_mode = tnt;
+      const tvm = localStorage.getItem("aliasarr_tasks_view_mode");
+      if (tvm) STUDIO_CURRENT_STATE.tasks_view_mode = tvm;
+      const sbm = localStorage.getItem("aliasarr_scrollbar_mode") || localStorage.getItem("aliasarr_scrollbar");
+      if (sbm) STUDIO_CURRENT_STATE.scrollbar_mode = sbm;
+      const sbc = localStorage.getItem("aliasarr_scrollbar_color");
+      if (sbc) STUDIO_CURRENT_STATE.scrollbar_color = sbc;
+      const sbcc = localStorage.getItem("aliasarr_scrollbar_custom_color");
+      if (sbcc) STUDIO_CURRENT_STATE.scrollbar_custom_color = sbcc;
+      const cbt = localStorage.getItem("aliasarr_custom_base_tone");
+      if (cbt) STUDIO_CURRENT_STATE.custom_base_tone_color = cbt;
+      const bt = localStorage.getItem("aliasarr_base_tone");
+      if (bt) STUDIO_CURRENT_STATE.base_tone = bt;
+      const bgt = localStorage.getItem("aliasarr_bg_texture");
+      if (bgt) STUDIO_CURRENT_STATE.bg_texture = (bgt === "solid") ? "solid" : "grain";
+    }
+    const savedThemes = localStorage.getItem("aliasarr_custom_themes_list");
+    if (savedThemes) {
+      const parsedThemes = JSON.parse(savedThemes);
+      if (Array.isArray(parsedThemes) && parsedThemes.length > 0) {
+        STUDIO_CUSTOM_THEMES = parsedThemes;
+      }
+    }
+    if (STUDIO_CURRENT_STATE.card_style) {
+      STUDIO_CURRENT_STATE.card_style = normalizeCardStyle(STUDIO_CURRENT_STATE.card_style);
+      CURRENT_CARD_STYLE = STUDIO_CURRENT_STATE.card_style;
+    }
+  } catch (e) {
+    console.warn("Could not load studio state:", e);
+  }
+}
+
+function initDesignStudio() {
+  loadStudioStateFromStorage();
+  renderStudioPresets();
+  renderStudioSwatches();
+  renderStudioMyThemes();
+  syncStudioControlsUI();
+  renderStudioPreviewCanvas();
+  applyStudioLivePreview(false);
+  STUDIO_INITIALIZED = true;
+  if (window.lucide && lucide.createIcons) lucide.createIcons();
+}
+
+function switchStudioSection(section) {
+  const currentSection = section || "all";
+  document.querySelectorAll(".studio-subnav-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.section === currentSection);
+  });
+  const cards = document.querySelectorAll(".design-studio-controls .studio-card[data-studio-card]");
+  cards.forEach(card => {
+    if (currentSection === "all" || card.dataset.studioCard === currentSection) {
+      card.style.display = "";
+    } else {
+      card.style.display = "none";
+    }
+  });
+  if (currentSection !== "all") {
+    const target = document.querySelector(`.design-studio-controls .studio-card[data-studio-card="${currentSection}"]`);
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+}
+window.switchStudioSection = switchStudioSection;
+
+function syncStudioControlsUI() {
+  // Дизайн-архетипы (Skins)
+  document.querySelectorAll("#studio-archetypes-grid .studio-archetype-card").forEach(card => {
+    card.classList.toggle("active", card.dataset.archetype === STUDIO_CURRENT_STATE.archetype);
+  });
+
+  // Бейджи: форма, стиль, шрифт, регистр, палитра
+  document.querySelectorAll("#studio-badge-shape-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === STUDIO_CURRENT_STATE.badge_shape);
+  });
+  document.querySelectorAll("#studio-badge-style-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === STUDIO_CURRENT_STATE.badge_style);
+  });
+  document.querySelectorAll("#studio-badge-font-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === STUDIO_CURRENT_STATE.badge_font);
+  });
+  document.querySelectorAll("#studio-badge-case-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === STUDIO_CURRENT_STATE.badge_case);
+  });
+  document.querySelectorAll("#studio-badge-color-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === STUDIO_CURRENT_STATE.badge_color_mode);
+  });
+
+  // Типографика: основной UI шрифт, моно-шрифт, масштаб
+  const uiSelect = document.getElementById("studio-ui-font-select");
+  if (uiSelect && STUDIO_CURRENT_STATE.ui_font) uiSelect.value = STUDIO_CURRENT_STATE.ui_font;
+  const monoSelect = document.getElementById("studio-mono-font-select");
+  if (monoSelect && STUDIO_CURRENT_STATE.mono_font) monoSelect.value = STUDIO_CURRENT_STATE.mono_font;
+  document.querySelectorAll("#studio-font-scale-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === STUDIO_CURRENT_STATE.font_scale);
+  });
+
+  // Каркас и навигация
+  document.querySelectorAll('input[name="studio_shell"]').forEach(inp => {
+    inp.checked = inp.value === STUDIO_CURRENT_STATE.shell;
+  });
+  const topNavPanel = document.getElementById("studio-top-nav-options");
+  if (topNavPanel) {
+    topNavPanel.style.display = STUDIO_CURRENT_STATE.shell === "top-nav" ? "flex" : "none";
+  }
+  document.querySelectorAll("#studio-top-nav-layout-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === (STUDIO_CURRENT_STATE.top_nav_layout || "compact-more"));
+  });
+  document.querySelectorAll("#studio-top-nav-tasks-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === (STUDIO_CURRENT_STATE.top_nav_tasks_mode || "hud"));
+  });
+  document.querySelectorAll("#studio-tasks-view-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === (STUDIO_CURRENT_STATE.tasks_view_mode || "popup"));
+  });
+  document.querySelectorAll("#studio-container-width-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === STUDIO_CURRENT_STATE.container_width);
+  });
+  document.querySelectorAll("#studio-density-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === STUDIO_CURRENT_STATE.density);
+  });
+  document.querySelectorAll("#studio-poster-size-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === STUDIO_CURRENT_STATE.poster_size);
+  });
+  document.querySelectorAll("#studio-card-style-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", normalizeCardStyle(btn.dataset.value) === normalizeCardStyle(STUDIO_CURRENT_STATE.card_style));
+  });
+
+  const rSlider = document.getElementById("studio-radius-slider");
+  if (rSlider) { rSlider.value = STUDIO_CURRENT_STATE.radius; document.getElementById("studio-radius-val").textContent = `${STUDIO_CURRENT_STATE.radius}px`; }
+  const bSlider = document.getElementById("studio-blur-slider");
+  if (bSlider) { bSlider.value = STUDIO_CURRENT_STATE.blur; document.getElementById("studio-blur-val").textContent = `${STUDIO_CURRENT_STATE.blur}px`; }
+  const oSlider = document.getElementById("studio-opacity-slider");
+  if (oSlider) { oSlider.value = STUDIO_CURRENT_STATE.opacity; document.getElementById("studio-opacity-val").textContent = `${STUDIO_CURRENT_STATE.opacity}%`; }
+  const gSlider = document.getElementById("studio-glow-slider");
+  if (gSlider) {
+    gSlider.value = STUDIO_CURRENT_STATE.glow;
+    const gLabels = ["Выкл", "Мягкое", "Яркое", "Ultra"];
+    document.getElementById("studio-glow-val").textContent = gLabels[STUDIO_CURRENT_STATE.glow] || "Medium";
+  }
+
+  const hexInput = document.getElementById("studio-accent-color-input");
+  if (hexInput) hexInput.value = STUDIO_CURRENT_STATE.accent;
+  const hexLabel = document.getElementById("studio-accent-hex-label");
+  if (hexLabel) hexLabel.textContent = STUDIO_CURRENT_STATE.accent.toUpperCase();
+
+  // Полосы прокрутки
+  document.querySelectorAll("#studio-scrollbar-mode-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === (STUDIO_CURRENT_STATE.scrollbar_mode || "autohide"));
+  });
+  const sbInput = document.getElementById("studio-scrollbar-color-input");
+  const sbLabel = document.getElementById("studio-scrollbar-hex-label");
+  if (sbInput && sbLabel) {
+    let activeHex = STUDIO_CURRENT_STATE.scrollbar_custom_color || "#00F0FF";
+    if (STUDIO_CURRENT_STATE.scrollbar_color === "accent") {
+      activeHex = STUDIO_CURRENT_STATE.accent;
+    } else if (STUDIO_CURRENT_STATE.scrollbar_color !== "custom") {
+      const found = STUDIO_SCROLLBAR_COLORS.find(c => c.id === STUDIO_CURRENT_STATE.scrollbar_color);
+      if (found) activeHex = found.color;
+    }
+    sbInput.value = activeHex.startsWith("#") ? activeHex : "#00F0FF";
+    sbLabel.textContent = activeHex.toUpperCase();
+  }
+
+  // Базовый тон подложки
+  const baseInput = document.getElementById("studio-base-tone-color-input");
+  const baseLabel = document.getElementById("studio-base-tone-hex-label");
+  if (baseInput && baseLabel) {
+    let baseHex = STUDIO_CURRENT_STATE.custom_base_tone_color || "#0b0f19";
+    if (STUDIO_CURRENT_STATE.base_tone !== "custom") {
+      const found = STUDIO_BASE_TONES.find(b => b.id === STUDIO_CURRENT_STATE.base_tone);
+      if (found) baseHex = found.color;
+    }
+    baseInput.value = baseHex.startsWith("#") ? baseHex : "#0b0f19";
+    baseLabel.textContent = baseHex.toUpperCase();
+  }
+
+  // Текстура подложки
+  const activeBgTex = STUDIO_CURRENT_STATE.bg_texture === "solid" ? "solid" : "grain";
+  document.querySelectorAll("#studio-bg-texture-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === activeBgTex);
+  });
+  const bgTexLabel = document.getElementById("studio-bg-texture-label");
+  if (bgTexLabel) {
+    const bgLabels = {
+      grain: CURRENT_LANG === "en" ? "Micro-grain" : "Зерно (матовая)",
+      solid: CURRENT_LANG === "en" ? "Solid (Flat)" : "Сплошная (без текстуры)"
+    };
+    bgTexLabel.textContent = bgLabels[activeBgTex] || "Зерно";
+  }
+
+  // Синхронизация разделов дизайна, тем, карточек и поиска
+  const activeDesign = document.documentElement.getAttribute("data-design") || "modern";
+  document.querySelectorAll(".studio-design-choice-card").forEach(card => {
+    card.classList.toggle("active", card.dataset.designChoice === activeDesign);
+  });
+  const activeTheme = USER_THEME || "slate";
+  document.querySelectorAll(".studio-theme-choice-card").forEach(card => {
+    card.classList.toggle("active", card.dataset.themeChoice === activeTheme);
+  });
+  document.querySelectorAll(".studio-card-poster-option").forEach(card => {
+    card.classList.toggle("active", normalizeCardStyle(card.dataset.cardStyle) === normalizeCardStyle(CURRENT_CARD_STYLE));
+  });
+  document.querySelectorAll(".studio-card-coll-option").forEach(card => {
+    card.classList.toggle("active", card.dataset.collCardStyle === CURRENT_COLLECTIONS_CARD_STYLE);
+  });
+  document.querySelectorAll(".studio-search-layout-option").forEach(card => {
+    card.classList.toggle("active", card.dataset.searchLayout === CURRENT_SEARCH_LAYOUT_STYLE);
+  });
+  document.querySelectorAll(".studio-search-progress-option").forEach(card => {
+    card.classList.toggle("active", card.dataset.searchProgress === CURRENT_SEARCH_PROGRESS_STYLE);
+  });
+}
+
+function renderStudioPresets() {
+  const container = document.getElementById("studio-presets-grid");
+  if (!container) return;
+  container.innerHTML = STUDIO_PRESETS.map(p => `
+    <div class="studio-preset-card ${STUDIO_CURRENT_STATE.preset_id === p.id ? 'active' : ''}" onclick="applyStudioPreset('${p.id}')">
+      <div class="studio-preset-header">
+        <span class="studio-preset-title">${escapeHtml(p.name)}</span>
+        <div class="studio-preset-palette">
+          ${p.palette.map(c => `<div class="studio-preset-dot" style="background:${c};"></div>`).join("")}
+        </div>
+      </div>
+      <span style="font-size:11.5px; color:var(--text-muted); line-height:1.3;">${escapeHtml(p.desc)}</span>
+    </div>
+  `).join("");
+}
+
+function renderStudioSwatches() {
+  const baseWrap = document.getElementById("studio-base-swatches");
+  if (baseWrap) {
+    baseWrap.innerHTML = STUDIO_BASE_TONES.map(b => `
+      <div class="studio-swatch ${STUDIO_CURRENT_STATE.base_tone === b.id ? 'active' : ''}" 
+           style="background:${b.color}; border-color:${b.color === '#f8fafc' ? '#cbd5e1' : 'rgba(255,255,255,0.15)'};"
+           onclick="onStudioBaseToneSelect('${b.id}')"
+           title="${escapeHtml(b.name)}">
+      </div>
+    `).join("");
+  }
+
+  const accentWrap = document.getElementById("studio-accent-swatches");
+  if (accentWrap) {
+    accentWrap.innerHTML = STUDIO_ACCENTS.map(a => `
+      <div class="studio-swatch ${STUDIO_CURRENT_STATE.accent.toLowerCase() === a.color.toLowerCase() ? 'active' : ''}" 
+           style="background:${a.color};"
+           onclick="onStudioAccentSelect('${a.color}')"
+           title="${escapeHtml(a.name)}">
+      </div>
+    `).join("");
+  }
+
+  const sbWrap = document.getElementById("studio-scrollbar-swatches");
+  if (sbWrap) {
+    const isCustom = STUDIO_CURRENT_STATE.scrollbar_color === "custom";
+    sbWrap.innerHTML = STUDIO_SCROLLBAR_COLORS.map(c => {
+      const isActive = !isCustom && STUDIO_CURRENT_STATE.scrollbar_color === c.id;
+      const displayColor = c.id === "accent" ? STUDIO_CURRENT_STATE.accent : c.color;
+      return `
+        <div class="studio-swatch ${isActive ? 'active' : ''}" 
+             style="background:${displayColor}; border-color:${displayColor === '#f8fafc' || displayColor === '#E2E8F0' ? '#cbd5e1' : 'rgba(255,255,255,0.15)'};"
+             onclick="setStudioScrollbarColor('${c.id}')"
+             title="${escapeHtml(c.name)}">
+        </div>
+      `;
+    }).join("");
+  }
+}
+
+function renderStudioMyThemes() {
+  const list = document.getElementById("studio-my-themes-list");
+  const countBadge = document.getElementById("studio-my-themes-count");
+  if (countBadge) countBadge.textContent = STUDIO_CUSTOM_THEMES.length;
+  if (!list) return;
+
+  if (!STUDIO_CUSTOM_THEMES.length) {
+    list.innerHTML = `
+      <div style="grid-column: 1 / -1; padding: 14px; text-align: center; color: var(--text-muted); font-size: 12.5px; border: 1px dashed var(--border); border-radius: var(--radius-sm, 8px);">
+        Пока нет сохраненных тем. Настройте стиль и нажмите кнопку «Сохранить тему» вверху.
+      </div>
+    `;
+    return;
+  }
+
+  list.innerHTML = STUDIO_CUSTOM_THEMES.map(theme => `
+    <div class="studio-my-theme-item ${STUDIO_CURRENT_STATE.custom_theme_id === theme.id ? 'active' : ''}">
+      <div class="studio-my-theme-info" onclick="activateCustomTheme('${theme.id}')" title="Применить тему">
+        <span class="studio-my-theme-name">${escapeHtml(theme.name)}</span>
+        <span class="studio-my-theme-desc">${escapeHtml(theme.desc || "Пользовательский пресет")}</span>
+      </div>
+      <div class="studio-my-theme-actions">
+        <button class="btn btn-icon-only btn-xs" onclick="activateCustomTheme('${theme.id}')" title="Применить тему">
+          <i data-lucide="check" class="ico-xs"></i>
+        </button>
+        <button class="btn btn-icon-only btn-xs" onclick="deleteCustomTheme('${theme.id}')" title="Удалить тему">
+          <i data-lucide="trash-2" class="ico-xs"></i>
+        </button>
+      </div>
+    </div>
+  `).join("");
+  if (window.lucide && lucide.createIcons) lucide.createIcons();
+}
+
+function setStudioArchetype(arch) {
+  STUDIO_CURRENT_STATE.archetype = arch;
+  const config = STUDIO_ARCHETYPES[arch];
+  if (config) {
+    Object.assign(STUDIO_CURRENT_STATE, config);
+    if (config.card_style) {
+      const normCard = normalizeCardStyle(config.card_style);
+      STUDIO_CURRENT_STATE.card_style = normCard;
+      setCardStyle(normCard);
+    }
+  }
+  syncStudioControlsUI();
+  renderStudioPresets();
+  renderStudioSwatches();
+  applyStudioLivePreview(true);
+}
+
+function applyStudioPreset(presetId) {
+  const preset = STUDIO_PRESETS.find(p => p.id === presetId);
+  if (!preset) return;
+
+  const normCard = normalizeCardStyle(preset.card_style);
+  STUDIO_CURRENT_STATE = {
+    ...STUDIO_CURRENT_STATE,
+    preset_id: preset.id,
+    custom_theme_id: null,
+    base_tone: preset.base,
+    accent: preset.accent,
+    shell: preset.shell,
+    density: preset.density,
+    poster_size: preset.poster_size,
+    card_style: normCard,
+    container_width: preset.container_width,
+    radius: preset.radius,
+    blur: preset.blur,
+    opacity: preset.opacity,
+    glow: preset.glow,
+  };
+
+  setCardStyle(normCard);
+  syncStudioControlsUI();
+  renderStudioPresets();
+  renderStudioSwatches();
+  renderStudioMyThemes();
+  applyStudioLivePreview(true);
+}
+
+function onStudioBaseToneSelect(toneId) {
+  STUDIO_CURRENT_STATE.base_tone = toneId;
+  STUDIO_CURRENT_STATE.preset_id = null;
+  STUDIO_CURRENT_STATE.custom_theme_id = null;
+  const found = STUDIO_BASE_TONES.find(b => b.id === toneId);
+  if (found) {
+    const hexInput = document.getElementById("studio-base-tone-color-input");
+    if (hexInput) hexInput.value = found.color;
+    const hexLabel = document.getElementById("studio-base-tone-hex-label");
+    if (hexLabel) hexLabel.textContent = found.color.toUpperCase();
+  }
+  renderStudioPresets();
+  renderStudioSwatches();
+  applyStudioLivePreview(true);
+}
+
+function onStudioCustomBaseToneInput(val) {
+  STUDIO_CURRENT_STATE.base_tone = "custom";
+  STUDIO_CURRENT_STATE.custom_base_tone_color = val;
+  STUDIO_CURRENT_STATE.preset_id = null;
+  STUDIO_CURRENT_STATE.custom_theme_id = null;
+  const hexLabel = document.getElementById("studio-base-tone-hex-label");
+  if (hexLabel) hexLabel.textContent = val.toUpperCase();
+  renderStudioPresets();
+  renderStudioSwatches();
+  applyStudioLivePreview(true);
+}
+
+function setStudioScrollbarMode(val) {
+  STUDIO_CURRENT_STATE.scrollbar_mode = val;
+  document.querySelectorAll("#studio-scrollbar-mode-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === val);
+  });
+  applyScrollbarMode(val, true);
+  applyStudioLivePreview(true);
+}
+
+function setStudioScrollbarColor(val) {
+  STUDIO_CURRENT_STATE.scrollbar_color = val;
+  const found = STUDIO_SCROLLBAR_COLORS.find(c => c.id === val);
+  if (found) {
+    const hexInput = document.getElementById("studio-scrollbar-color-input");
+    if (hexInput && found.id !== "accent") hexInput.value = found.color;
+    const hexLabel = document.getElementById("studio-scrollbar-hex-label");
+    if (hexLabel) hexLabel.textContent = (found.id === "accent" ? STUDIO_CURRENT_STATE.accent : found.color).toUpperCase();
+  }
+  renderStudioSwatches();
+  applyStudioLivePreview(true);
+}
+
+function onStudioCustomScrollbarColorInput(val) {
+  STUDIO_CURRENT_STATE.scrollbar_color = "custom";
+  STUDIO_CURRENT_STATE.scrollbar_custom_color = val;
+  const hexLabel = document.getElementById("studio-scrollbar-hex-label");
+  if (hexLabel) hexLabel.textContent = val.toUpperCase();
+  renderStudioSwatches();
+  applyStudioLivePreview(true);
+}
+
+function applyBgTexture(texture) {
+  const t = (texture === "solid") ? "solid" : "grain";
+  document.documentElement.setAttribute("data-bg-texture", t);
+  const canvas = document.querySelector(".studio-preview-canvas");
+  if (canvas) canvas.setAttribute("data-bg-texture", t);
+  try { localStorage.setItem("aliasarr_bg_texture", t); } catch (e) {}
+  const label = document.getElementById("studio-bg-texture-label");
+  if (label) {
+    const bgLabels = {
+      grain: CURRENT_LANG === "en" ? "Micro-grain" : "Зерно (матовая)",
+      solid: CURRENT_LANG === "en" ? "Solid (Flat)" : "Сплошная (без текстуры)"
+    };
+    label.textContent = bgLabels[t] || (t === "solid" ? "Сплошная" : "Зерно");
+  }
+  document.querySelectorAll("#studio-bg-texture-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === t);
+  });
+}
+
+function setStudioBgTexture(texture) {
+  const t = (texture === "solid") ? "solid" : "grain";
+  STUDIO_CURRENT_STATE.bg_texture = t;
+  applyBgTexture(t);
+  applyStudioLivePreview(true);
+}
+
+function onStudioAccentSelect(colorHex) {
+  STUDIO_CURRENT_STATE.accent = colorHex;
+  STUDIO_CURRENT_STATE.preset_id = null;
+  STUDIO_CURRENT_STATE.custom_theme_id = null;
+  syncStudioControlsUI();
+  renderStudioPresets();
+  renderStudioSwatches();
+  applyStudioLivePreview(true);
+}
+
+function onStudioCustomAccentInput(val) {
+  STUDIO_CURRENT_STATE.accent = val;
+  STUDIO_CURRENT_STATE.preset_id = null;
+  STUDIO_CURRENT_STATE.custom_theme_id = null;
+  const hexLabel = document.getElementById("studio-accent-hex-label");
+  if (hexLabel) hexLabel.textContent = val.toUpperCase();
+  renderStudioPresets();
+  renderStudioSwatches();
+  applyStudioLivePreview(true);
+}
+
+function onStudioShellChange(val) {
+  STUDIO_CURRENT_STATE.shell = val;
+  const topNavPanel = document.getElementById("studio-top-nav-options");
+  if (topNavPanel) {
+    topNavPanel.style.display = val === "top-nav" ? "flex" : "none";
+  }
+  applyStudioLivePreview(true);
+}
+
+function setStudioTopNavLayout(val) {
+  STUDIO_CURRENT_STATE.top_nav_layout = val;
+  document.querySelectorAll("#studio-top-nav-layout-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === val);
+  });
+  applyStudioLivePreview(true);
+}
+
+function setStudioTopNavTasksMode(val) {
+  STUDIO_CURRENT_STATE.top_nav_tasks_mode = val;
+  document.querySelectorAll("#studio-top-nav-tasks-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === val);
+  });
+  applyStudioLivePreview(true);
+}
+
+function setStudioTasksViewMode(val) {
+  STUDIO_CURRENT_STATE.tasks_view_mode = val;
+  document.querySelectorAll("#studio-tasks-view-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === val);
+  });
+  applyStudioLivePreview(true);
+}
+
+function setStudioContainerWidth(val) {
+  STUDIO_CURRENT_STATE.container_width = val;
+  document.querySelectorAll("#studio-container-width-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === val);
+  });
+  applyStudioLivePreview(true);
+}
+
+function setStudioDensity(val) {
+  STUDIO_CURRENT_STATE.density = val;
+  document.querySelectorAll("#studio-density-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === val);
+  });
+  applyStudioLivePreview(true);
+}
+
+function setStudioPosterSize(val) {
+  STUDIO_CURRENT_STATE.poster_size = val;
+  document.querySelectorAll("#studio-poster-size-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === val);
+  });
+  applyStudioLivePreview(true);
+}
+
+function setStudioCardStyle(val) {
+  const norm = normalizeCardStyle(val);
+  STUDIO_CURRENT_STATE.card_style = norm;
+  setCardStyle(norm);
+  document.querySelectorAll("#studio-card-style-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", normalizeCardStyle(btn.dataset.value) === norm);
+  });
+  applyStudioLivePreview(true);
+}
+
+// Управление конструктором бейджей (Badge Studio)
+function setStudioBadgeShape(shape) {
+  STUDIO_CURRENT_STATE.badge_shape = shape;
+  document.querySelectorAll("#studio-badge-shape-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === shape);
+  });
+  applyStudioLivePreview(true);
+}
+
+function setStudioBadgeStyle(style) {
+  STUDIO_CURRENT_STATE.badge_style = style;
+  document.querySelectorAll("#studio-badge-style-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === style);
+  });
+  applyStudioLivePreview(true);
+}
+
+function setStudioBadgeFont(font) {
+  STUDIO_CURRENT_STATE.badge_font = font;
+  document.querySelectorAll("#studio-badge-font-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === font);
+  });
+  applyStudioLivePreview(true);
+}
+
+function setStudioBadgeCase(caseMode) {
+  STUDIO_CURRENT_STATE.badge_case = caseMode;
+  document.querySelectorAll("#studio-badge-case-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === caseMode);
+  });
+  applyStudioLivePreview(true);
+}
+
+function setStudioBadgeColorMode(mode) {
+  STUDIO_CURRENT_STATE.badge_color_mode = mode;
+  document.querySelectorAll("#studio-badge-color-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === mode);
+  });
+  applyStudioLivePreview(true);
+}
+
+// Управление шрифтами (Typography Studio)
+function setStudioUiFont(font) {
+  STUDIO_CURRENT_STATE.ui_font = font;
+  const sel = document.getElementById("studio-ui-font-select");
+  if (sel) sel.value = font;
+  applyStudioLivePreview(true);
+}
+
+function setStudioMonoFont(font) {
+  STUDIO_CURRENT_STATE.mono_font = font;
+  const sel = document.getElementById("studio-mono-font-select");
+  if (sel) sel.value = font;
+  applyStudioLivePreview(true);
+}
+
+function setStudioFontScale(scale) {
+  STUDIO_CURRENT_STATE.font_scale = scale;
+  document.querySelectorAll("#studio-font-scale-toggle .studio-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.value === scale);
+  });
+  applyStudioLivePreview(true);
+}
+
+function onStudioRadiusChange(val) {
+  STUDIO_CURRENT_STATE.radius = parseInt(val, 10);
+  const el = document.getElementById("studio-radius-val");
+  if (el) el.textContent = `${val}px`;
+  applyStudioLivePreview(true);
+}
+
+function onStudioBlurChange(val) {
+  STUDIO_CURRENT_STATE.blur = parseInt(val, 10);
+  const el = document.getElementById("studio-blur-val");
+  if (el) el.textContent = `${val}px`;
+  applyStudioLivePreview(true);
+}
+
+function onStudioOpacityChange(val) {
+  STUDIO_CURRENT_STATE.opacity = parseInt(val, 10);
+  const el = document.getElementById("studio-opacity-val");
+  if (el) el.textContent = `${val}%`;
+  applyStudioLivePreview(true);
+}
+
+function onStudioGlowChange(val) {
+  const g = parseInt(val, 10);
+  STUDIO_CURRENT_STATE.glow = g;
+  const gLabels = ["Выкл", "Мягкое", "Яркое", "Ultra"];
+  const el = document.getElementById("studio-glow-val");
+  if (el) el.textContent = gLabels[g] || "Medium";
+  applyStudioLivePreview(true);
+}
+
+function setStudioPreviewMode(mode) {
+  STUDIO_PREVIEW_MODE = mode;
+  document.querySelectorAll(".studio-preview-tab-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.previewMode === mode);
+  });
+  renderStudioPreviewCanvas();
+}
+
+function computeCustomBaseTone(hex) {
+  let c = (hex || "#0b0f19").replace("#", "");
+  if (c.length === 3) c = c.split("").map(x => x + x).join("");
+  let r = 11, g = 15, b = 25;
+  if (c.length === 6) {
+    r = parseInt(c.substring(0, 2), 16) || 0;
+    g = parseInt(c.substring(2, 4), 16) || 0;
+    b = parseInt(c.substring(4, 6), 16) || 0;
+  }
+  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+  const isLight = lum > 140;
+
+  let panelR = isLight ? Math.max(0, r - 12) : Math.min(255, r + 12);
+  let panelG = isLight ? Math.max(0, g - 12) : Math.min(255, g + 12);
+  let panelB = isLight ? Math.max(0, b - 12) : Math.min(255, b + 12);
+  const panelHex = `#${panelR.toString(16).padStart(2, "0")}${panelG.toString(16).padStart(2, "0")}${panelB.toString(16).padStart(2, "0")}`;
+
+  const border = isLight ? "rgba(0, 0, 0, 0.12)" : "rgba(255, 255, 255, 0.10)";
+  const text = isLight ? "#0f172a" : "#f8fafc";
+
+  return {
+    id: "custom",
+    name: "Custom",
+    color: hex.startsWith("#") ? hex : `#${hex}`,
+    panel: panelHex,
+    border: border,
+    text: text,
+  };
+}
+
+function computeScrollbarThumbColors(colorId, customHex, accentHex) {
+  let targetHex = customHex || "#00F0FF";
+  if (colorId === "accent") {
+    targetHex = accentHex || "#00F0FF";
+  } else {
+    const found = STUDIO_SCROLLBAR_COLORS.find(c => c.id === colorId);
+    if (found) targetHex = found.color;
+  }
+  let c = targetHex.replace("#", "");
+  if (c.length === 3) c = c.split("").map(x => x + x).join("");
+  let r = 0, g = 240, b = 255;
+  if (c.length === 6) {
+    r = parseInt(c.substring(0, 2), 16) || 0;
+    g = parseInt(c.substring(2, 4), 16) || 0;
+    b = parseInt(c.substring(4, 6), 16) || 0;
+  }
+  return {
+    thumb: `rgba(${r}, ${g}, ${b}, 0.38)`,
+    thumbHover: `rgba(${r}, ${g}, ${b}, 0.88)`,
+    solid: targetHex,
+  };
+}
+
+function applyStudioLivePreview(saveDraft = true) {
+  const isStudioActive = document.documentElement.getAttribute("data-design") === "studio";
+  const normCard = normalizeCardStyle(STUDIO_CURRENT_STATE.card_style);
+  STUDIO_CURRENT_STATE.card_style = normCard;
+  CURRENT_CARD_STYLE = normCard;
+
+  const scrollbarMode = STUDIO_CURRENT_STATE.scrollbar_mode || "autohide";
+
+  // ПРИМЕНЕНИЕ К HTML ТОЛЬКО ЕСЛИ АКТИВЕН ДИЗАЙН "STUDIO" (100% ИЗОЛЯЦИЯ ОТ CLASSIC, VANGUARD, SERVARR)
+  if (isStudioActive) {
+    document.documentElement.setAttribute("data-archetype", STUDIO_CURRENT_STATE.archetype || "liquid-glass");
+    document.documentElement.setAttribute("data-shell", STUDIO_CURRENT_STATE.shell);
+    document.documentElement.setAttribute("data-container-width", STUDIO_CURRENT_STATE.container_width);
+    document.documentElement.setAttribute("data-density", STUDIO_CURRENT_STATE.density);
+    document.documentElement.setAttribute("data-poster-size", STUDIO_CURRENT_STATE.poster_size);
+    document.documentElement.setAttribute("data-card-style", normCard);
+    document.documentElement.setAttribute("data-ui-font", STUDIO_CURRENT_STATE.ui_font || "outfit");
+    document.documentElement.setAttribute("data-mono-font", STUDIO_CURRENT_STATE.mono_font || "jetbrains");
+    document.documentElement.setAttribute("data-font-scale", STUDIO_CURRENT_STATE.font_scale || "normal");
+    document.documentElement.setAttribute("data-badge-shape", STUDIO_CURRENT_STATE.badge_shape || "pill");
+    document.documentElement.setAttribute("data-badge-style", STUDIO_CURRENT_STATE.badge_style || "frosted");
+    document.documentElement.setAttribute("data-badge-font", STUDIO_CURRENT_STATE.badge_font || "mono");
+    document.documentElement.setAttribute("data-badge-case", STUDIO_CURRENT_STATE.badge_case || "uppercase");
+    document.documentElement.setAttribute("data-badge-color", STUDIO_CURRENT_STATE.badge_color_mode || "semantic");
+    document.documentElement.setAttribute("data-top-nav-layout", STUDIO_CURRENT_STATE.top_nav_layout || "compact-more");
+    document.documentElement.setAttribute("data-top-nav-tasks", STUDIO_CURRENT_STATE.top_nav_tasks_mode || "hud");
+    document.documentElement.setAttribute("data-tasks-view", STUDIO_CURRENT_STATE.tasks_view_mode || "popup");
+    document.documentElement.setAttribute("data-scrollbar", scrollbarMode);
+    document.documentElement.setAttribute("data-base-tone", STUDIO_CURRENT_STATE.base_tone || "slate");
+    document.documentElement.setAttribute("data-bg-texture", STUDIO_CURRENT_STATE.bg_texture || "grain");
+
+    const tasksPopup = document.getElementById("tasks-popup");
+    if (tasksPopup) {
+      tasksPopup.setAttribute("data-view", STUDIO_CURRENT_STATE.tasks_view_mode || "popup");
+      if (STUDIO_CURRENT_STATE.tasks_view_mode === "drawer") {
+        tasksPopup.classList.add("as-drawer");
+      } else {
+        tasksPopup.classList.remove("as-drawer");
+      }
+    }
+
+    const grid = document.getElementById("shows-grid");
+    if (grid) {
+      grid.classList.remove("card-style-neoglass", "card-style-cinematic", "card-style-classic", "card-style-cyber", "card-style-minimal");
+      grid.classList.add(`card-style-${normCard}`);
+    }
+  }
+
+  const topNavPanel = document.getElementById("studio-top-nav-options");
+  if (topNavPanel) {
+    topNavPanel.style.display = STUDIO_CURRENT_STATE.shell === "top-nav" ? "flex" : "none";
+  }
+
+  const canvas = document.getElementById("studio-preview-canvas");
+  if (canvas) {
+    canvas.setAttribute("data-archetype", STUDIO_CURRENT_STATE.archetype || "liquid-glass");
+    canvas.setAttribute("data-shell", STUDIO_CURRENT_STATE.shell);
+    canvas.setAttribute("data-container-width", STUDIO_CURRENT_STATE.container_width);
+    canvas.setAttribute("data-density", STUDIO_CURRENT_STATE.density);
+    canvas.setAttribute("data-poster-size", STUDIO_CURRENT_STATE.poster_size);
+    canvas.setAttribute("data-card-style", normCard);
+    canvas.setAttribute("data-ui-font", STUDIO_CURRENT_STATE.ui_font || "outfit");
+    canvas.setAttribute("data-mono-font", STUDIO_CURRENT_STATE.mono_font || "jetbrains");
+    canvas.setAttribute("data-font-scale", STUDIO_CURRENT_STATE.font_scale || "normal");
+    canvas.setAttribute("data-badge-shape", STUDIO_CURRENT_STATE.badge_shape || "pill");
+    canvas.setAttribute("data-badge-style", STUDIO_CURRENT_STATE.badge_style || "frosted");
+    canvas.setAttribute("data-badge-font", STUDIO_CURRENT_STATE.badge_font || "mono");
+    canvas.setAttribute("data-badge-case", STUDIO_CURRENT_STATE.badge_case || "uppercase");
+    canvas.setAttribute("data-badge-color", STUDIO_CURRENT_STATE.badge_color_mode || "semantic");
+    canvas.setAttribute("data-top-nav-layout", STUDIO_CURRENT_STATE.top_nav_layout || "compact-more");
+    canvas.setAttribute("data-top-nav-tasks", STUDIO_CURRENT_STATE.top_nav_tasks_mode || "hud");
+    canvas.setAttribute("data-tasks-view", STUDIO_CURRENT_STATE.tasks_view_mode || "popup");
+    canvas.setAttribute("data-scrollbar", scrollbarMode);
+    canvas.setAttribute("data-base-tone", STUDIO_CURRENT_STATE.base_tone || "slate");
+    canvas.setAttribute("data-bg-texture", STUDIO_CURRENT_STATE.bg_texture || "grain");
+  }
+
+  let tone;
+  if (STUDIO_CURRENT_STATE.base_tone === "custom") {
+    tone = computeCustomBaseTone(STUDIO_CURRENT_STATE.custom_base_tone_color || "#0b0f19");
+  } else {
+    tone = STUDIO_BASE_TONES.find(t => t.id === STUDIO_CURRENT_STATE.base_tone) || STUDIO_BASE_TONES[2];
+  }
+
+  const accent = STUDIO_CURRENT_STATE.accent;
+  const radius = `${STUDIO_CURRENT_STATE.radius}px`;
+  const radiusSm = `${Math.max(4, Math.round(STUDIO_CURRENT_STATE.radius * 0.65))}px`;
+  const radiusLg = `${Math.round(STUDIO_CURRENT_STATE.radius * 1.35)}px`;
+  const blurVal = STUDIO_CURRENT_STATE.blur > 0 ? `blur(${STUDIO_CURRENT_STATE.blur}px)` : "none";
+  
+  let glowAlpha = 0.25;
+  if (STUDIO_CURRENT_STATE.glow === 0) glowAlpha = 0;
+  else if (STUDIO_CURRENT_STATE.glow === 1) glowAlpha = 0.15;
+  else if (STUDIO_CURRENT_STATE.glow === 2) glowAlpha = 0.35;
+  else if (STUDIO_CURRENT_STATE.glow === 3) glowAlpha = 0.65;
+
+  const sbColors = computeScrollbarThumbColors(
+    STUDIO_CURRENT_STATE.scrollbar_color || "accent",
+    STUDIO_CURRENT_STATE.scrollbar_custom_color || "#00F0FF",
+    accent
+  );
+
+  let styleEl = document.getElementById("aliasarr-custom-theme-vars");
+  if (!styleEl) {
+    styleEl = document.createElement("style");
+    styleEl.id = "aliasarr-custom-theme-vars";
+    document.head.appendChild(styleEl);
+  }
+
+  let accentRgb = "56, 189, 248";
+  if (accent && accent.startsWith("#") && accent.length >= 7) {
+    const r = parseInt(accent.slice(1, 3), 16) || 56;
+    const g = parseInt(accent.slice(3, 5), 16) || 189;
+    const b = parseInt(accent.slice(5, 7), 16) || 248;
+    accentRgb = `${r}, ${g}, ${b}`;
+  }
+
+  // Строго изолированные селекторы: html[data-design='studio'] и .studio-preview-canvas
+  const cssRules = `
+    html[data-design="studio"],
+    html[data-design="studio"][data-archetype],
+    .studio-preview-canvas {
+      --bg: ${tone.color} !important;
+      --panel: ${tone.panel} !important;
+      --panel-alt: ${tone.color === '#000000' ? '#111116' : (tone.color === '#f8fafc' ? '#f1f5f9' : '#151c2a')} !important;
+      --border: ${tone.border} !important;
+      --text: ${tone.text} !important;
+      --text-muted: ${tone.color === '#f8fafc' ? '#64748b' : '#94a3b8'} !important;
+      --sidebar-bg: ${tone.panel} !important;
+      --teal: ${accent} !important;
+      --primary: ${accent} !important;
+      --accent-rgb: ${accentRgb} !important;
+      --radius: ${radius} !important;
+      --radius-sm: ${radiusSm} !important;
+      --radius-lg: ${radiusLg} !important;
+      --glass-blur: ${blurVal} !important;
+      --brand-name-glow: ${accent}${Math.round(glowAlpha * 255).toString(16).padStart(2, '0')} !important;
+      --scrollbar-thumb: ${sbColors.thumb} !important;
+      --scrollbar-thumb-hover: ${sbColors.thumbHover} !important;
+    }
+  `;
+  styleEl.textContent = isStudioActive || canvas ? cssRules : "";
+
+  if (isStudioActive) {
+    const toneToTheme = {
+      "clean-light": "paper",
+      "pitch-black": "oled",
+      "obsidian": "pine",
+      "midnight": "indigo",
+      "slate": "slate",
+      "zinc": "slate",
+      "stone": "slate"
+    };
+    const effectiveTheme = (tone && toneToTheme[tone.id]) ? toneToTheme[tone.id] : (USER_THEME || "slate");
+    USER_THEME = effectiveTheme;
+    document.documentElement.setAttribute("data-theme", effectiveTheme);
+    updateFavicon(effectiveTheme);
+    document.querySelectorAll(".studio-theme-choice-card").forEach(card => {
+      card.classList.toggle("active", card.dataset.themeChoice === effectiveTheme);
+    });
+  }
+
+  const summaryEl = document.getElementById("studio-preview-code-summary");
+  if (summaryEl) {
+    summaryEl.innerHTML = `
+      <span>Skin: <b>${STUDIO_CURRENT_STATE.archetype || "Liquid"}</b></span> · 
+      <span>Shell: <b>${STUDIO_CURRENT_STATE.shell}</b></span> · 
+      <span>Badge: <b>${STUDIO_CURRENT_STATE.badge_shape}/${STUDIO_CURRENT_STATE.badge_style}</b></span> · 
+      <span>Accent: <b style="color:${accent}">${accent}</b></span> · 
+      <span>Font: <b>${STUDIO_CURRENT_STATE.ui_font}</b></span>
+    `;
+  }
+
+  renderStudioPreviewCanvas();
+
+  if (saveDraft) {
+    try {
+      localStorage.setItem("aliasarr_studio_config", JSON.stringify(STUDIO_CURRENT_STATE));
+      localStorage.setItem("aliasarr_archetype", STUDIO_CURRENT_STATE.archetype || "liquid-glass");
+      localStorage.setItem("aliasarr_shell", STUDIO_CURRENT_STATE.shell);
+      localStorage.setItem("aliasarr_container_width", STUDIO_CURRENT_STATE.container_width);
+      localStorage.setItem("aliasarr_density", STUDIO_CURRENT_STATE.density);
+      localStorage.setItem("aliasarr_poster_size", STUDIO_CURRENT_STATE.poster_size);
+      localStorage.setItem("aliasarr_card_style", STUDIO_CURRENT_STATE.card_style);
+      localStorage.setItem("aliasarr_ui_font", STUDIO_CURRENT_STATE.ui_font || "outfit");
+      localStorage.setItem("aliasarr_mono_font", STUDIO_CURRENT_STATE.mono_font || "jetbrains");
+      localStorage.setItem("aliasarr_font_scale", STUDIO_CURRENT_STATE.font_scale || "normal");
+      localStorage.setItem("aliasarr_badge_shape", STUDIO_CURRENT_STATE.badge_shape || "pill");
+      localStorage.setItem("aliasarr_badge_style", STUDIO_CURRENT_STATE.badge_style || "frosted");
+      localStorage.setItem("aliasarr_badge_font", STUDIO_CURRENT_STATE.badge_font || "mono");
+      localStorage.setItem("aliasarr_badge_case", STUDIO_CURRENT_STATE.badge_case || "uppercase");
+      localStorage.setItem("aliasarr_badge_color", STUDIO_CURRENT_STATE.badge_color_mode || "semantic");
+      localStorage.setItem("aliasarr_top_nav_layout", STUDIO_CURRENT_STATE.top_nav_layout || "compact-more");
+      localStorage.setItem("aliasarr_top_nav_tasks_mode", STUDIO_CURRENT_STATE.top_nav_tasks_mode || "hud");
+      localStorage.setItem("aliasarr_tasks_view_mode", STUDIO_CURRENT_STATE.tasks_view_mode || "popup");
+      localStorage.setItem("aliasarr_scrollbar_mode", scrollbarMode);
+      localStorage.setItem("aliasarr_scrollbar", scrollbarMode);
+      localStorage.setItem("aliasarr_scrollbar_color", STUDIO_CURRENT_STATE.scrollbar_color || "accent");
+      localStorage.setItem("aliasarr_scrollbar_custom_color", STUDIO_CURRENT_STATE.scrollbar_custom_color || "#00F0FF");
+      localStorage.setItem("aliasarr_bg_texture", STUDIO_CURRENT_STATE.bg_texture || "grain");
+      localStorage.setItem("aliasarr_base_tone", STUDIO_CURRENT_STATE.base_tone || "slate");
+      if (STUDIO_CURRENT_STATE.custom_base_tone_color) {
+        localStorage.setItem("aliasarr_custom_base_tone", STUDIO_CURRENT_STATE.custom_base_tone_color);
+      }
+      localStorage.setItem("aliasarr_custom_css_vars", JSON.stringify({
+        "--bg": tone.color,
+        "--panel": tone.panel,
+        "--border": tone.border,
+        "--text": tone.text,
+        "--teal": accent,
+        "--primary": accent,
+        "--radius": radius,
+        "--radius-sm": radiusSm,
+        "--radius-lg": radiusLg,
+        "--scrollbar-thumb": sbColors.thumb,
+        "--scrollbar-thumb-hover": sbColors.thumbHover,
+      }));
+    } catch (e) {}
+  }
+}
+
+function renderStudioPreviewCanvas() {
+  const canvas = document.getElementById("studio-preview-canvas");
+  if (!canvas) return;
+
+  const accent = STUDIO_CURRENT_STATE.accent;
+
+  if (STUDIO_PREVIEW_MODE === "card") {
+    const cardStyle = CURRENT_CARD_STYLE || "neoglass";
+    let cardInner = "";
+
+    if (cardStyle === "cinematic") {
+      cardInner = `
+        <div class="show-card card-style-cinematic" style="box-shadow: 0 12px 30px rgba(0,0,0,0.5);">
+          <div class="show-poster-wrap" style="position:relative; aspect-ratio: 2/3; background: #161b26; overflow:hidden; border-radius:var(--radius-sm, 10px);">
+            <div style="width:100%; height:100%; background: linear-gradient(135deg, rgba(0,240,255,0.15), rgba(104,56,247,0.3)), url('data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' viewBox=\\'0 0 100 150\\'%3E%3Crect width=\\'100\\' height=\\'150\\' fill=\\'%23121824\\'/%3E%3Cpath d=\\'M30 40 L70 40 L70 110 L30 110 Z\\' fill=\\'none\\' stroke=\\'rgba(255,255,255,0.1)\\' stroke-width=\\'2\\'/%3E%3Ctext x=\\'50\\' y=\\'80\\' fill=\\'rgba(255,255,255,0.3)\\' font-size=\\'12\\' text-anchor=\\'middle\\' font-family=\\'sans-serif\\'%3EPOSTER%3C/text%3E%3C/svg%3E') center/cover;">
+            </div>
+            <div class="poster-cinematic-overlay" style="position:absolute; inset:0; background:linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.4) 50%, transparent 100%); display:flex; flex-direction:column; justify-content:flex-end; padding:12px 10px;">
+              <div class="poster-cinematic-title" style="font-weight:700; font-size:13.5px; color:#fff; margin-bottom:4px; font-family:var(--font-body); text-shadow:0 1px 3px rgba(0,0,0,0.8);">Киберпанк: Бегущие по краю</div>
+              <div class="poster-cinematic-status" style="font-size:11px; color:rgba(255,255,255,0.8); display:flex; align-items:center; gap:5px; margin-bottom:6px;">
+                <span class="status-dot is-complete" style="width:6px; height:6px; border-radius:50%; background:#10b981; display:inline-block;"></span>
+                <span>12 / 12 • 100% • ${CURRENT_LANG === 'en' ? 'Downloaded' : 'Скачано'}</span>
+              </div>
+              <div class="poster-micro-bar" style="height:3px; background:rgba(255,255,255,0.2); border-radius:999px; overflow:hidden;">
+                <div class="poster-micro-bar-fill is-complete" style="width:100%; height:100%; background:var(--teal, #00f0ff); border-radius:999px;"></div>
+              </div>
+            </div>
+          </div>
+          <div class="show-info cinematic-info" style="padding: 8px 4px 4px 4px;">
+            <div class="cinematic-meta-line" style="font-size:11.5px; color:var(--text-muted); display:flex; justify-content:space-between; align-items:center;">
+              <span>2024 • ${CURRENT_LANG === 'en' ? 'Anime' : 'Аниме'}</span>
+              <span class="badge badge-purple" style="font-size:9.5px; padding:1px 5px;">4K UHD</span>
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (cardStyle === "cyber") {
+      cardInner = `
+        <div class="show-card card-style-cyber" style="box-shadow: 0 12px 30px rgba(0,0,0,0.5); border: 1px solid var(--teal, #00f0ff); background: rgba(10, 14, 24, 0.85); clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));">
+          <div class="show-poster-wrap" style="position:relative; aspect-ratio: 2/3; background: #0b0f19; overflow:hidden;">
+            <div style="width:100%; height:100%; background: linear-gradient(135deg, rgba(0,240,255,0.25), rgba(16,185,129,0.2)), url('data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' viewBox=\\'0 0 100 150\\'%3E%3Crect width=\\'100\\' height=\\'150\\' fill=\\'%230b0f19\\'/%3E%3Cpath d=\\'M30 40 L70 40 L70 110 L30 110 Z\\' fill=\\'none\\' stroke=\\'rgba(0,240,255,0.2)\\' stroke-width=\\'2\\'/%3E%3Ctext x=\\'50\\' y=\\'80\\' fill=\\'rgba(0,240,255,0.4)\\' font-size=\\'12\\' text-anchor=\\'middle\\' font-family=\\'monospace\\'%3EHUD%3C/text%3E%3C/svg%3E') center/cover;"></div>
+            <div class="poster-status-pill is-complete" style="position:absolute; top:8px; right:8px; background:rgba(0,0,0,0.85); border:1px solid var(--teal, #00f0ff); border-radius:4px; padding:2px 8px; font-size:10px; font-family:var(--font-mono, monospace); display:flex; align-items:center; gap:5px; color:var(--teal, #00f0ff);">
+              <span class="status-dot" style="width:5px; height:5px; border-radius:50%; background:#10b981;"></span>
+              <span>12/12 100%</span>
+            </div>
+            <div class="poster-micro-bar" style="position:absolute; bottom:0; left:0; right:0; height:3px; background:rgba(0,0,0,0.6);">
+              <div class="poster-micro-bar-fill" style="width:100%; height:100%; background:var(--teal, #00f0ff); box-shadow:0 0 8px var(--teal, #00f0ff);"></div>
+            </div>
+          </div>
+          <div class="show-info" style="padding: 10px 6px 6px 6px;">
+            <div class="show-title" style="font-weight:700; font-size:13.5px; margin-bottom:4px; font-family:var(--font-mono, monospace); color:#fff;">КИБЕРПАНК // 2024</div>
+            <div style="display:flex; justify-content:space-between; align-items:center; font-family:var(--font-mono, monospace); font-size:10px; color:var(--teal, #00f0ff);">
+              <span>ANIME // 4K</span>
+              <span class="badge badge-success" style="font-size:9.5px; border-radius:2px;">SYNCED</span>
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (cardStyle === "minimal") {
+      cardInner = `
+        <div class="show-card card-style-minimal" style="box-shadow: 0 10px 24px rgba(0,0,0,0.4); border: 1px solid var(--border); border-radius: var(--radius-sm, 8px); overflow:hidden; background: var(--panel);">
+          <div class="show-poster-wrap" style="position:relative; aspect-ratio: 2/3; background: #161b26; overflow:hidden;">
+            <div style="width:100%; height:100%; background: linear-gradient(135deg, rgba(255,255,255,0.05), rgba(0,0,0,0.3)), url('data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' viewBox=\\'0 0 100 150\\'%3E%3Crect width=\\'100\\' height=\\'150\\' fill=\\'%23121824\\'/%3E%3Ctext x=\\'50\\' y=\\'80\\' fill=\\'rgba(255,255,255,0.2)\\' font-size=\\'12\\' text-anchor=\\'middle\\' font-family=\\'sans-serif\\'%3EMINIMAL%3C/text%3E%3C/svg%3E') center/cover;"></div>
+            <div class="poster-micro-bar" style="position:absolute; bottom:0; left:0; right:0; height:2px; background:rgba(255,255,255,0.15);">
+              <div class="poster-micro-bar-fill" style="width:100%; height:100%; background:var(--teal, #0ea5e9);"></div>
+            </div>
+          </div>
+          <div class="show-info" style="padding: 8px 6px;">
+            <div class="show-title" style="font-weight:600; font-size:13px; margin-bottom:2px; font-family:var(--font-body); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Киберпанк: Бегущие по краю</div>
+            <div style="font-size:11px; color:var(--text-muted);">2024 · Аниме</div>
+          </div>
+        </div>
+      `;
+    } else if (cardStyle === "classic") {
+      cardInner = `
+        <div class="show-card servarr-poster-card card-style-classic" style="box-shadow: 0 12px 30px rgba(0,0,0,0.5); background:var(--panel, #151a24); border:1px solid var(--border); border-radius:var(--radius-sm, 8px); overflow:hidden;">
+          <div class="show-poster" style="position:relative; aspect-ratio: 2/3; background: #161b26; overflow:hidden;">
+            <div style="width:100%; height:100%; background: linear-gradient(135deg, rgba(0,240,255,0.15), rgba(104,56,247,0.3)), url('data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' viewBox=\\'0 0 100 150\\'%3E%3Crect width=\\'100\\' height=\\'150\\' fill=\\'%23121824\\'/%3E%3Cpath d=\\'M30 40 L70 40 L70 110 L30 110 Z\\' fill=\\'none\\' stroke=\\'rgba(255,255,255,0.1)\\' stroke-width=\\'2\\'/%3E%3Ctext x=\\'50\\' y=\\'80\\' fill=\\'rgba(255,255,255,0.3)\\' font-size=\\'12\\' text-anchor=\\'middle\\' font-family=\\'sans-serif\\'%3EPOSTER%3C/text%3E%3C/svg%3E') center/cover;"></div>
+          </div>
+          <div class="servarr-progress" style="height:14px; background:rgba(0,0,0,0.4); position:relative; overflow:hidden; border-top:1px solid var(--border);">
+            <div class="servarr-progress-fill is-complete" style="width:100%; height:100%; background:var(--teal, #00f0ff); display:flex; align-items:center; justify-content:center;">
+              <span style="font-size:9.5px; font-weight:700; color:#0b0f19; font-family:var(--font-mono);">12 / 12</span>
+            </div>
+          </div>
+          <div class="show-info servarr-poster-info" style="padding: 10px 8px 8px 8px;">
+            <div class="servarr-poster-title" style="font-weight:700; font-size:13px; margin-bottom:2px; font-family:var(--font-body); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Киберпанк: Бегущие по краю (2024)</div>
+            <div class="servarr-poster-line" style="font-size:11px; color:var(--text-muted);">${CURRENT_LANG === 'en' ? 'Monitored • 4K UHD' : 'Мониторится • 4K UHD'}</div>
+          </div>
+        </div>
+      `;
+    } else {
+      cardInner = `
+        <div class="show-card card-style-neoglass" style="box-shadow: 0 12px 30px rgba(0,0,0,0.5);">
+          <div class="show-poster-wrap" style="position:relative; aspect-ratio: 2/3; background: #161b26; overflow:hidden; border-radius:var(--radius-sm, 10px);">
+            <div style="width:100%; height:100%; background: linear-gradient(135deg, rgba(0,240,255,0.15), rgba(104,56,247,0.3)), url('data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' viewBox=\\'0 0 100 150\\'%3E%3Crect width=\\'100\\' height=\\'150\\' fill=\\'%23121824\\'/%3E%3Cpath d=\\'M30 40 L70 40 L70 110 L30 110 Z\\' fill=\\'none\\' stroke=\\'rgba(255,255,255,0.1)\\' stroke-width=\\'2\\'/%3E%3Ctext x=\\'50\\' y=\\'80\\' fill=\\'rgba(255,255,255,0.3)\\' font-size=\\'12\\' text-anchor=\\'middle\\' font-family=\\'sans-serif\\'%3EPOSTER%3C/text%3E%3C/svg%3E') center/cover; display:flex; align-items:flex-end; justify-content:center; padding:16px;">
+            </div>
+            <div class="poster-status-pill is-complete" style="position:absolute; top:8px; right:8px; background:rgba(0,0,0,0.65); backdrop-filter:blur(8px); border:1px solid rgba(255,255,255,0.12); border-radius:999px; padding:2px 8px; font-size:11px; font-weight:600; display:flex; align-items:center; gap:5px; color:#fff;">
+              <span class="status-dot" style="width:6px; height:6px; border-radius:50%; background:#10b981;"></span>
+              <span>12 / 12</span>
+            </div>
+            <div class="poster-micro-bar" style="position:absolute; bottom:0; left:0; right:0; height:3px; background:rgba(0,0,0,0.4);">
+              <div class="poster-micro-bar-fill" style="width:100%; height:100%; background:var(--teal, #00f0ff);"></div>
+            </div>
+            <div style="position:absolute; bottom:8px; left:8px; display:flex; gap:5px; flex-wrap:wrap;">
+              <span class="badge badge-purple" style="font-size:9.5px; padding:1px 5px;">4K UHD</span>
+              <span class="badge badge-primary" style="font-size:9.5px; padding:1px 5px;">REMUX</span>
+            </div>
+          </div>
+          <div class="show-info" style="padding: 12px 4px 6px 4px;">
+            <div class="show-title" style="font-weight:700; font-size:14px; margin-bottom:4px; font-family:var(--font-body);">Киберпанк: Бегущие по краю</div>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:12px; color:var(--text-muted);">2024 · ${CURRENT_LANG === 'en' ? 'Anime' : 'Аниме'}</span>
+              <span class="badge badge-success" style="font-size:10px;">${CURRENT_LANG === 'en' ? 'Downloaded' : 'Скачано'}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    canvas.innerHTML = `
+      <div style="width: 240px; display: flex; flex-direction: column;">
+        ${cardInner}
+      </div>
+    `;
+  } else if (STUDIO_PREVIEW_MODE === "badges") {
+    canvas.innerHTML = `
+      <div class="studio-badge-demo-wrap" style="max-width: 440px; width: 100%; display: flex; flex-direction: column; gap: 14px;">
+        <div class="studio-badge-demo-group">
+          <div class="studio-badge-demo-label">${CURRENT_LANG === 'en' ? 'Resolution & Source' : 'Разрешение и источник'}</div>
+          <div class="studio-badge-demo-chips" style="display: flex; flex-wrap: wrap; gap: 6px;">
+            <span class="badge-quality">4K UHD</span>
+            <span class="badge-quality">1080p FHD</span>
+            <span class="badge-quality">720p HD</span>
+            <span class="badge-quality">REMUX</span>
+            <span class="badge-quality">WEB-DL</span>
+            <span class="badge-quality">BluRay</span>
+          </div>
+        </div>
+        <div class="studio-badge-demo-group">
+          <div class="studio-badge-demo-label">${CURRENT_LANG === 'en' ? 'HDR & Color Space' : 'HDR и цветопередача'}</div>
+          <div class="studio-badge-demo-chips" style="display: flex; flex-wrap: wrap; gap: 6px;">
+            <span class="badge-hdr">HDR10+</span>
+            <span class="badge-hdr">Dolby Vision</span>
+            <span class="badge-hdr">DV / HDR10</span>
+            <span class="badge-hdr">SDR 10-bit</span>
+          </div>
+        </div>
+        <div class="studio-badge-demo-group">
+          <div class="studio-badge-demo-label">${CURRENT_LANG === 'en' ? 'Audio & Codecs' : 'Звук, кодеки и релизы'}</div>
+          <div class="studio-badge-demo-chips" style="display: flex; flex-wrap: wrap; gap: 6px;">
+            <span class="badge-audio">TrueHD Atmos 7.1</span>
+            <span class="badge-audio">DTS-HD MA 5.1</span>
+            <span class="badge-quality">HEVC (H.265)</span>
+            <span class="badge-lang">RUS</span>
+            <span class="badge-group">LostFilm</span>
+          </div>
+        </div>
+        <div class="studio-badge-demo-group">
+          <div class="studio-badge-demo-label">${CURRENT_LANG === 'en' ? 'Library Cards & Posters' : 'Карточки медиатеки'}</div>
+          <div class="studio-badge-demo-chips" style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+            <span class="show-quality-badge">Ultra-HD</span>
+            <span class="category-badge-chip category-badge-movies"><i data-lucide="film" class="ico-xxs"></i> ${CURRENT_LANG === 'en' ? 'Movie' : 'Фильм'}</span>
+            <span class="category-badge-chip category-badge-series"><i data-lucide="tv" class="ico-xxs"></i> ${CURRENT_LANG === 'en' ? 'Series' : 'Сериал'}</span>
+            <span class="badge-edition"><i data-lucide="clapperboard" class="ico-xxs"></i> Extended Cut</span>
+            <span class="badge-collection"><i data-lucide="boxes" class="ico-xxs"></i> ${CURRENT_LANG === 'en' ? 'Trilogy' : 'Трилогия'}</span>
+            <span class="show-monitored-pill monitored"><i data-lucide="bookmark-check" class="ico-xs"></i> <span>${CURRENT_LANG === 'en' ? 'Monitored' : 'Отслеживается'}</span></span>
+            <span class="alias-chip lang-ru">Интерстеллар</span>
+          </div>
+        </div>
+        <div class="studio-badge-demo-group">
+          <div class="studio-badge-demo-label">${CURRENT_LANG === 'en' ? 'Search & Custom Formats' : 'Поиск и Custom Formats'}</div>
+          <div class="studio-badge-demo-chips" style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+            <span class="badge-cf-score">+150</span>
+            <span class="badge-cf-item">Atmos Tier 1</span>
+            <span class="badge-file-present"><i data-lucide="hard-drive" class="ico-xxs"></i> 4K HDR</span>
+            <span class="badge-upgrade-pending"><i data-lucide="arrow-up-circle" class="ico-xxs"></i> <span>${CURRENT_LANG === 'en' ? 'Upgrade' : 'Апгрейд'}</span></span>
+          </div>
+        </div>
+        <div class="studio-badge-demo-group">
+          <div class="studio-badge-demo-label">${CURRENT_LANG === 'en' ? 'Status & Health' : 'Статусы и здоровье'}</div>
+          <div class="studio-badge-demo-chips" style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+            <span class="badge badge-success">${CURRENT_LANG === 'en' ? 'Healthy' : 'В норме'}</span>
+            <span class="badge badge-info">${CURRENT_LANG === 'en' ? 'Downloading' : 'Скачивание'}</span>
+            <span class="badge badge-warning">${CURRENT_LANG === 'en' ? 'Queued' : 'В очереди'}</span>
+            <span class="badge badge-danger">${CURRENT_LANG === 'en' ? 'Error' : 'Ошибка'}</span>
+            <span class="badge badge-secondary">12 / 12</span>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (STUDIO_PREVIEW_MODE === "queue") {
+    canvas.innerHTML = `
+      <div style="width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 12px;">
+        <div class="card" style="padding: 14px; background:var(--panel); border:1px solid var(--border); border-radius:var(--radius, 12px);">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px;">
+            <div>
+              <div style="font-weight:700; font-size:13.5px; color:var(--text); font-family:var(--font-body);">Dune.Part.Two.2024.UHD.Remux</div>
+              <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">qBittorrent · LostFilm · RuTracker</div>
+            </div>
+            <span class="badge badge-secondary">68.4 GB</span>
+          </div>
+          <div class="progress-wrap" style="height:6px; background:rgba(255,255,255,0.08); border-radius:999px; overflow:hidden; margin:10px 0 6px 0;">
+            <div style="width:68%; height:100%; background:linear-gradient(90deg, var(--teal), var(--violet)); border-radius:999px;"></div>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-size:11.5px; font-family:var(--font-mono); color:var(--text-muted);">
+            <span>68% (46.5 GB)</span>
+            <span style="color:var(--teal); font-weight:700;">18.4 MB/s</span>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (STUDIO_PREVIEW_MODE === "collections") {
+    const collStyle = CURRENT_COLLECTIONS_CARD_STYLE || "neoglass";
+    let collInner = "";
+
+    if (collStyle === "cinematic") {
+      collInner = `
+        <div class="show-card collection-card card-style-cinematic" style="box-shadow: 0 12px 30px rgba(0,0,0,0.5);">
+          <div class="show-poster-wrap" style="position:relative; aspect-ratio: 2/3; background: #161b26; overflow:hidden; border-radius:var(--radius-sm, 10px);">
+            <div style="width:100%; height:100%; background: linear-gradient(135deg, rgba(234,179,8,0.2), rgba(104,56,247,0.3)), url('data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' viewBox=\\'0 0 100 150\\'%3E%3Crect width=\\'100\\' height=\\'150\\' fill=\\'%23121824\\'/%3E%3Cpath d=\\'M30 40 L70 40 L70 110 L30 110 Z\\' fill=\\'none\\' stroke=\\'rgba(234,179,8,0.2)\\' stroke-width=\\'2\\'/%3E%3Ctext x=\\'50\\' y=\\'80\\' fill=\\'rgba(234,179,8,0.5)\\' font-size=\\'11\\' text-anchor=\\'middle\\' font-family=\\'sans-serif\\'%3ESAGA%3C/text%3E%3C/svg%3E') center/cover;"></div>
+            <div class="poster-cinematic-overlay" style="position:absolute; inset:0; background:linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.4) 50%, transparent 100%); display:flex; flex-direction:column; justify-content:flex-end; padding:12px 10px;">
+              <div class="poster-cinematic-title" style="font-weight:700; font-size:13.5px; color:#fff; margin-bottom:4px; font-family:var(--font-body); text-shadow:0 1px 3px rgba(0,0,0,0.8);">Властелин колец (Трилогия)</div>
+              <div class="poster-cinematic-status" style="font-size:11px; color:rgba(255,255,255,0.8); display:flex; align-items:center; gap:5px; margin-bottom:6px;">
+                <span class="status-dot is-complete" style="width:6px; height:6px; border-radius:50%; background:#10b981; display:inline-block;"></span>
+                <span>3/3 • 100% • ${CURRENT_LANG === 'en' ? 'Complete' : 'Собрана'}</span>
+              </div>
+              <div class="poster-micro-bar" style="height:3px; background:rgba(255,255,255,0.2); border-radius:999px; overflow:hidden;">
+                <div class="poster-micro-bar-fill is-complete" style="width:100%; height:100%; background:var(--teal, #00f0ff); border-radius:999px;"></div>
+              </div>
+            </div>
+          </div>
+          <div class="collection-info-wrap show-info cinematic-info" style="padding: 8px 4px 4px 4px;">
+            <div class="cinematic-meta-line" style="font-size:11.5px; color:var(--text-muted); display:flex; justify-content:space-between; align-items:center;">
+              <span>3 ${CURRENT_LANG === 'en' ? 'movies in saga' : 'фильма в саге'}</span>
+              <span class="badge badge-success" style="font-size:9.5px; padding:1px 5px;">${CURRENT_LANG === 'en' ? 'Monitored' : 'Мониторится'}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (collStyle === "classic") {
+      collInner = `
+        <div class="show-card collection-card servarr-poster-card card-style-classic" style="box-shadow: 0 12px 30px rgba(0,0,0,0.5); background:var(--panel, #151a24); border:1px solid var(--border); border-radius:var(--radius-sm, 8px); overflow:hidden;">
+          <div class="collection-poster-wrap show-poster" style="position:relative; aspect-ratio: 2/3; background: #161b26; overflow:hidden;">
+            <div style="width:100%; height:100%; background: linear-gradient(135deg, rgba(234,179,8,0.2), rgba(104,56,247,0.3)), url('data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' viewBox=\\'0 0 100 150\\'%3E%3Crect width=\\'100\\' height=\\'150\\' fill=\\'%23121824\\'/%3E%3Cpath d=\\'M30 40 L70 40 L70 110 L30 110 Z\\' fill=\\'none\\' stroke=\\'rgba(234,179,8,0.2)\\' stroke-width=\\'2\\'/%3E%3Ctext x=\\'50\\' y=\\'80\\' fill=\\'rgba(234,179,8,0.5)\\' font-size=\\'11\\' text-anchor=\\'middle\\' font-family=\\'sans-serif\\'%3ESAGA%3C/text%3E%3C/svg%3E') center/cover;"></div>
+          </div>
+          <div class="servarr-progress" style="height:14px; background:rgba(0,0,0,0.4); position:relative; overflow:hidden; border-top:1px solid var(--border);">
+            <div class="servarr-progress-fill is-complete" style="width:100%; height:100%; background:var(--teal, #00f0ff); display:flex; align-items:center; justify-content:center;">
+              <span style="font-size:9.5px; font-weight:700; color:#0b0f19; font-family:var(--font-mono);">3 / 3</span>
+            </div>
+          </div>
+          <div class="show-info servarr-poster-info" style="padding: 10px 8px 8px 8px;">
+            <div class="servarr-poster-title" style="font-weight:700; font-size:13px; margin-bottom:2px; font-family:var(--font-body); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Властелин колец (Трилогия)</div>
+            <div class="servarr-poster-line" style="font-size:11px; color:var(--text-muted);">${CURRENT_LANG === 'en' ? 'Monitored • 3 movies' : 'Мониторится • 3 фильма'}</div>
+          </div>
+        </div>
+      `;
+    } else {
+      collInner = `
+        <div class="show-card collection-card card-style-neoglass" style="box-shadow: 0 12px 30px rgba(0,0,0,0.5);">
+          <div class="collection-poster-wrap show-poster" style="position:relative; aspect-ratio: 2/3; background: #161b26; overflow:hidden; border-radius:var(--radius-sm, 10px);">
+            <div style="width:100%; height:100%; background: linear-gradient(135deg, rgba(234,179,8,0.2), rgba(104,56,247,0.3)), url('data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' viewBox=\\'0 0 100 150\\'%3E%3Crect width=\\'100\\' height=\\'150\\' fill=\\'%23121824\\'/%3E%3Cpath d=\\'M30 40 L70 40 L70 110 L30 110 Z\\' fill=\\'none\\' stroke=\\'rgba(234,179,8,0.2)\\' stroke-width=\\'2\\'/%3E%3Ctext x=\\'50\\' y=\\'80\\' fill=\\'rgba(234,179,8,0.5)\\' font-size=\\'11\\' text-anchor=\\'middle\\' font-family=\\'sans-serif\\'%3ESAGA%3C/text%3E%3C/svg%3E') center/cover; display:flex; align-items:flex-end; justify-content:center; padding:16px;"></div>
+            <div class="poster-status-pill is-complete" style="position:absolute; top:8px; right:8px; background:rgba(0,0,0,0.65); backdrop-filter:blur(8px); border:1px solid rgba(255,255,255,0.12); border-radius:999px; padding:2px 8px; font-size:11px; font-weight:600; display:flex; align-items:center; gap:5px; color:#fff;">
+              <span class="status-dot" style="width:6px; height:6px; border-radius:50%; background:#10b981;"></span>
+              <span>3 / 3</span>
+            </div>
+            <div class="poster-micro-bar" style="position:absolute; bottom:0; left:0; right:0; height:3px; background:rgba(0,0,0,0.4);">
+              <div class="poster-micro-bar-fill" style="width:100%; height:100%; background:var(--teal, #00f0ff);"></div>
+            </div>
+            <div class="collection-badge-count" style="position:absolute; bottom:8px; left:8px; background:rgba(0,0,0,0.7); backdrop-filter:blur(8px); border:1px solid rgba(255,255,255,0.15); border-radius:999px; padding:2px 8px; font-size:10px; font-weight:700; color:#fff; display:flex; align-items:center; gap:3px;">
+              <i data-lucide="layers" class="ico-xxs"></i> 3 ${CURRENT_LANG === 'en' ? 'parts' : 'части'}
+            </div>
+          </div>
+          <div class="collection-info-wrap show-info" style="padding: 12px 4px 6px 4px;">
+            <div class="collection-card-title show-title" style="font-weight:700; font-size:14px; margin-bottom:4px; font-family:var(--font-body);">Властелин колец (Трилогия)</div>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:12px; color:var(--text-muted);">3 / 3 ${CURRENT_LANG === 'en' ? 'movies' : 'фильма'}</span>
+              <span class="badge badge-success" style="font-size:10px;">${CURRENT_LANG === 'en' ? 'Complete' : 'Собрана'}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    canvas.innerHTML = `
+      <div style="width: 260px; display: flex; flex-direction: column;">
+        ${collInner}
+      </div>
+    `;
+  } else if (STUDIO_PREVIEW_MODE === "search") {
+    const searchLayout = CURRENT_SEARCH_LAYOUT_STYLE || "spotlight_bar";
+    const searchProgress = CURRENT_SEARCH_PROGRESS_STYLE || "vanguard";
+
+    let layoutHtml = "";
+    if (searchLayout === "action_btn") {
+      layoutHtml = `
+        <div style="display:flex; gap:8px; width:100%;">
+          <div style="position:relative; flex:1;">
+            <i data-lucide="search" class="ico-xs text-muted" style="position:absolute; left:12px; top:50%; transform:translateY(-50%);"></i>
+            <input type="text" class="input" value="${CURRENT_LANG === 'en' ? 'Dune: Part Two (2024)' : 'Дюна: Часть вторая (2024)'}" style="padding-left:36px; width:100%;">
+          </div>
+          <button class="btn btn-primary" style="display:inline-flex; align-items:center; gap:6px; flex-shrink:0;">
+            <i data-lucide="search" class="ico-xs"></i> <span>${CURRENT_LANG === 'en' ? 'Search' : 'Поиск'}</span>
+          </button>
+        </div>
+      `;
+    } else if (searchLayout === "classic_full") {
+      layoutHtml = `
+        <div style="position:relative; width:100%;">
+          <i data-lucide="search" class="ico-xs text-muted" style="position:absolute; left:12px; top:50%; transform:translateY(-50%);"></i>
+          <input type="text" class="input" value="${CURRENT_LANG === 'en' ? 'Dune: Part Two (2024)' : 'Дюна: Часть вторая (2024)'}" style="padding-left:36px; padding-right:32px; width:100%;">
+          <span style="position:absolute; right:12px; top:50%; transform:translateY(-50%); color:var(--text-muted); cursor:pointer;">✕</span>
+        </div>
+      `;
+    } else {
+      // spotlight_bar
+      layoutHtml = `
+        <div style="position:relative; width:100%;">
+          <i data-lucide="search" class="ico-xs text-muted" style="position:absolute; left:12px; top:50%; transform:translateY(-50%);"></i>
+          <input type="text" class="input" value="${CURRENT_LANG === 'en' ? 'Dune: Part Two (2024)' : 'Дюна: Часть вторая (2024)'}" style="padding-left:36px; padding-right:70px; width:100%; border-color:var(--teal); box-shadow:0 0 10px rgba(var(--accent-rgb, 0, 240, 255), 0.2);" readonly>
+          <span class="badge badge-secondary" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); font-size:10px; font-family:var(--font-mono);">⌘K</span>
+        </div>
+      `;
+    }
+
+    let progressHtml = "";
+    if (searchProgress === "laserstrip") {
+      progressHtml = `
+        <div class="search-laser-container is-searching">
+          <div class="search-laser-header">
+            <div class="search-laser-header-left">
+              <span class="search-laser-icon-wrap"><i data-lucide="search" class="ico-xs text-primary"></i></span>
+              <span class="search-laser-text">${CURRENT_LANG === 'en' ? 'Scanning torrent providers...' : 'Сканирование провайдеров...'}</span>
+            </div>
+            <div class="search-laser-header-right">
+              <span class="search-laser-step-badge">24 ${CURRENT_LANG === 'en' ? 'releases' : 'релиза'}</span>
+            </div>
+          </div>
+          <div class="search-laser-track">
+            <div class="search-laser-beam"></div>
+          </div>
+        </div>
+      `;
+    } else if (searchProgress === "smartbutton") {
+      progressHtml = `
+        <div style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; background:var(--panel); border:1px solid var(--border); border-radius:var(--radius-sm, 10px);">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <button class="btn btn-primary btn-searching-active" style="display:inline-flex; align-items:center; gap:8px; padding:6px 14px; font-size:12.5px;">
+              <span class="btn-spinner-ring" style="width:12px; height:12px; border:2px solid rgba(255,255,255,0.3); border-top-color:#fff; border-radius:50%; display:inline-block;"></span>
+              <span>${CURRENT_LANG === 'en' ? 'Searching...' : 'Поиск...'}</span>
+            </button>
+            <span style="font-size:11.5px; color:var(--text-muted);">${CURRENT_LANG === 'en' ? 'RuTracker, NNM-Club' : 'RuTracker, NNM-Club'}</span>
+          </div>
+          <span class="badge badge-primary" style="font-family:var(--font-mono); font-size:11px;">24 ${CURRENT_LANG === 'en' ? 'releases' : 'релиза'}</span>
+        </div>
+      `;
+    } else if (searchProgress === "micropill") {
+      progressHtml = `
+        <div style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; background:var(--panel); border:1px solid var(--border); border-radius:var(--radius-sm, 10px);">
+          <span class="search-status-badge search-style-micropill is-searching" style="display:inline-flex; align-items:center; gap:8px;">
+            <span class="search-beacon-dot" style="width:8px; height:8px; border-radius:50%; background:#10b981; box-shadow:0 0 8px #10b981; display:inline-block;"></span>
+            <span class="search-stage-text" style="font-size:12.5px; font-weight:600; font-family:var(--font-body);">${CURRENT_LANG === 'en' ? 'RuTracker, NNM-Club, Kinozal' : 'RuTracker, NNM-Club, Kinozal'}</span>
+          </span>
+          <span class="badge badge-primary" style="font-family:var(--font-mono); font-size:11px;">24 ${CURRENT_LANG === 'en' ? 'releases' : 'релиза'}</span>
+        </div>
+      `;
+    } else {
+      // vanguard
+      progressHtml = `
+        <div style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; background:var(--panel); border:1px solid var(--border); border-radius:var(--radius-sm, 10px);">
+          <span class="search-status-badge search-style-vanguard is-searching" style="display:inline-flex; align-items:center; gap:8px;">
+            <span class="vanguard-tag vanguard-tag-live" style="background:#10b981; color:#0b0f19; font-size:9.5px; font-weight:800; padding:1px 6px; border-radius:4px; letter-spacing:0.5px;">LIVE</span>
+            <span class="search-stage-text" style="font-size:12.5px; font-weight:600; font-family:var(--font-body);">${CURRENT_LANG === 'en' ? 'Scanning indexers...' : 'Опрос трекеров: RuTracker, NNM...'}</span>
+            <span class="vanguard-step-counter" style="font-size:11px; font-family:var(--font-mono); color:var(--text-muted); margin-left:4px;">2/4</span>
+          </span>
+          <span class="badge badge-primary" style="font-family:var(--font-mono); font-size:11px;">24 ${CURRENT_LANG === 'en' ? 'releases' : 'релиза'}</span>
+        </div>
+      `;
+    }
+
+    canvas.innerHTML = `
+      <div style="width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 14px;">
+        <div style="font-size:12px; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px;">${CURRENT_LANG === 'en' ? 'Quick Search Bar' : 'Строка быстрого поиска'}</div>
+        ${layoutHtml}
+        <div style="font-size:12px; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px; margin-top:6px;">${CURRENT_LANG === 'en' ? 'Indexers Scan Indicator (HUD)' : 'Индикатор сканирования трекеров (HUD)'}</div>
+        ${progressHtml}
+      </div>
+    `;
+  } else if (STUDIO_PREVIEW_MODE === "typography") {
+    canvas.innerHTML = `
+      <div style="width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 14px;">
+        <div style="font-family:var(--font-body); font-size:20px; font-weight:700; color:var(--text); line-height:1.2;">
+          Интеллектуальная медиатека Aliasarr
+        </div>
+        <div style="font-family:var(--font-body); font-size:13px; color:var(--text-muted); line-height:1.5;">
+          Четкая типографика без размытия субпикселей. Автоматический пересчет контраста, калиброванные межбуквенные интервалы и поддержка всех языков.
+        </div>
+        <div style="padding:10px 12px; background:rgba(255,255,255,0.03); border:1px dashed var(--border); border-radius:var(--radius-sm, 8px); font-family:var(--font-mono); font-size:11.5px; color:var(--teal);">
+          RELEASE: Dune.Part.Two.2024.UHD.Remux.2160p.TrueHD.Atmos.7.1-FraMeSToR
+        </div>
+      </div>
+    `;
+  } else {
+    canvas.innerHTML = `
+      <div style="width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 14px;">
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-primary" style="flex:1;">
+            <i data-lucide="play" class="ico-xs"></i> <span>Скачать</span>
+          </button>
+          <button class="btn btn-secondary" style="flex:1;">
+            <i data-lucide="search" class="ico-xs"></i> <span>Поиск</span>
+          </button>
+        </div>
+        <label class="switch-toggle" style="margin:0;">
+          <input type="checkbox" checked onclick="return false;">
+          <span class="switch-slider"></span>
+          <span class="switch-title">Жесткие ссылки (Hardlinks)</span>
+          <span class="switch-desc">Мгновенный импорт раздач без дублирования места</span>
+        </label>
+        <div style="position:relative;">
+          <i data-lucide="search" class="ico-xs text-muted" style="position:absolute; left:12px; top:50%; transform:translateY(-50%);"></i>
+          <input type="text" class="input" value="Атака титанов (Attack on Titan)" style="padding-left:36px; width:100%;">
+        </div>
+      </div>
+    `;
+  }
+
+  if (window.lucide && lucide.createIcons) lucide.createIcons();
+}
+
+async function applyStudioThemePermanently() {
+  applyDesign("studio", false);
+  applyStudioLivePreview(true);
+
+  try {
+    const payload = {
+      design_system: "studio",
+      theme_studio_config: STUDIO_CURRENT_STATE,
+      custom_themes: STUDIO_CUSTOM_THEMES,
+    };
+    await fetch("/api/v1/settings", {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...(API_KEY ? { "X-Api-Key": API_KEY } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+    showToast(i18n("design_studio.applied_toast") || "Тема успешно сохранена и применена", "success");
+  } catch (e) {
+    showToast(i18n("design_studio.applied_toast") || "Тема применена локально", "success");
+  }
+}
+
+function resetStudioTheme() {
+  setStudioArchetype("liquid-glass");
+  showToast(i18n("design_studio.reset_done") || "Настройки сброшены к стандартным", "info");
+}
+
+function shuffleStudioTheme() {
+  const archetypes = Object.keys(STUDIO_ARCHETYPES);
+  const randomArchetype = archetypes[Math.floor(Math.random() * archetypes.length)];
+  const tones = STUDIO_BASE_TONES.filter(t => t.id !== "clean-light");
+  const randomTone = tones[Math.floor(Math.random() * tones.length)];
+  const randomAccent = STUDIO_ACCENTS[Math.floor(Math.random() * STUDIO_ACCENTS.length)];
+  const shells = ["sidebar-left", "mini-sidebar", "top-nav", "floating-dock"];
+  const randomShell = shells[Math.floor(Math.random() * shells.length)];
+  const badgeShapes = ["pill", "rounded", "sharp", "chamfer"];
+  const badgeStyles = ["frosted", "outline", "solid", "subtle"];
+  const randomShape = badgeShapes[Math.floor(Math.random() * badgeShapes.length)];
+  const randomStyle = badgeStyles[Math.floor(Math.random() * badgeStyles.length)];
+  const randomRadius = [0, 6, 12, 16, 20][Math.floor(Math.random() * 5)];
+  const randomBlur = [8, 14, 18, 26][Math.floor(Math.random() * 4)];
+
+  STUDIO_CURRENT_STATE = {
+    ...STUDIO_CURRENT_STATE,
+    archetype: randomArchetype,
+    preset_id: null,
+    custom_theme_id: null,
+    base_tone: randomTone.id,
+    accent: randomAccent.color,
+    shell: randomShell,
+    badge_shape: randomShape,
+    badge_style: randomStyle,
+    radius: randomRadius,
+    blur: randomBlur,
+    glow: Math.floor(Math.random() * 3) + 1,
+  };
+
+  syncStudioControlsUI();
+  renderStudioPresets();
+  renderStudioSwatches();
+  applyStudioLivePreview(true);
+  showToast("Сгенерирована новая комбинация стиля!", "info");
+}
+
+function openSaveCustomThemeModal() {
+  const modal = document.getElementById("save-custom-theme-modal");
+  if (!modal) return;
+  MODAL_STACK = MODAL_STACK.filter(m => m !== "save-custom-theme-modal");
+  MODAL_STACK.push("save-custom-theme-modal");
+  const nameInp = document.getElementById("save-custom-theme-name");
+  if (nameInp) nameInp.value = "";
+  const descInp = document.getElementById("save-custom-theme-desc");
+  if (descInp) descInp.value = "";
+  modal.style.display = "flex";
+  if (nameInp) nameInp.focus();
+}
+
+function closeSaveCustomThemeModal() {
+  const modal = document.getElementById("save-custom-theme-modal");
+  if (modal) modal.style.display = "none";
+  MODAL_STACK = MODAL_STACK.filter(m => m !== "save-custom-theme-modal");
+}
+
+function confirmSaveCustomTheme() {
+  const nameInp = document.getElementById("save-custom-theme-name");
+  const name = nameInp ? nameInp.value.trim() : "";
+  if (!name) {
+    showToast("Введите название темы", "error");
+    return;
+  }
+  const descInp = document.getElementById("save-custom-theme-desc");
+  const desc = descInp ? descInp.value.trim() : "";
+
+  const newTheme = {
+    id: "custom_" + Date.now(),
+    name: name,
+    desc: desc,
+    config: { ...STUDIO_CURRENT_STATE },
+  };
+
+  STUDIO_CUSTOM_THEMES.push(newTheme);
+  STUDIO_CURRENT_STATE.custom_theme_id = newTheme.id;
+  STUDIO_CURRENT_STATE.preset_id = null;
+
+  try {
+    localStorage.setItem("aliasarr_custom_themes_list", JSON.stringify(STUDIO_CUSTOM_THEMES));
+  } catch (e) {}
+
+  closeSaveCustomThemeModal();
+  renderStudioMyThemes();
+  applyStudioThemePermanently();
+  showToast(i18n("design_studio.saved_toast") || "Тема сохранена в список", "success");
+}
+
+function deleteCustomTheme(id) {
+  STUDIO_CUSTOM_THEMES = STUDIO_CUSTOM_THEMES.filter(t => t.id !== id);
+  if (STUDIO_CURRENT_STATE.custom_theme_id === id) {
+    STUDIO_CURRENT_STATE.custom_theme_id = null;
+  }
+  try {
+    localStorage.setItem("aliasarr_custom_themes_list", JSON.stringify(STUDIO_CUSTOM_THEMES));
+  } catch (e) {}
+  renderStudioMyThemes();
+  applyStudioThemePermanently();
+  showToast(i18n("design_studio.deleted_toast") || "Тема удалена", "info");
+}
+
+function activateCustomTheme(id) {
+  const theme = STUDIO_CUSTOM_THEMES.find(t => t.id === id);
+  if (!theme || !theme.config) return;
+
+  STUDIO_CURRENT_STATE = {
+    ...STUDIO_CURRENT_STATE,
+    ...theme.config,
+    custom_theme_id: theme.id,
+    preset_id: null,
+  };
+
+  if (STUDIO_CURRENT_STATE.card_style) {
+    const norm = normalizeCardStyle(STUDIO_CURRENT_STATE.card_style);
+    STUDIO_CURRENT_STATE.card_style = norm;
+    setCardStyle(norm);
+  }
+
+  syncStudioControlsUI();
+  renderStudioPresets();
+  renderStudioSwatches();
+  renderStudioMyThemes();
+  applyStudioLivePreview(true);
+  applyStudioThemePermanently();
+  showToast(`Тема «${theme.name}» активирована!`, "success");
+}
+
+function exportStudioTheme() {
+  const data = {
+    aliasarr_theme_version: 1,
+    exported_at: new Date().toISOString(),
+    theme_name: STUDIO_CURRENT_STATE.custom_theme_id ? 
+      (STUDIO_CUSTOM_THEMES.find(t => t.id === STUDIO_CURRENT_STATE.custom_theme_id)?.name || "Aliasarr Theme") : 
+      "Aliasarr Custom Theme",
+    config: STUDIO_CURRENT_STATE,
+  };
+
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `aliasarr-theme-${Date.now()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast("Тема экспортирована в файл", "success");
+}
+
+function importStudioThemeDialog() {
+  const fileInput = document.getElementById("studio-theme-file-input");
+  if (fileInput) fileInput.click();
+}
+
+function handleStudioThemeFile(e) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = function(evt) {
+    try {
+      const data = JSON.parse(evt.target.result);
+      if (data && data.config) {
+        STUDIO_CURRENT_STATE = { ...STUDIO_CURRENT_STATE, ...data.config, custom_theme_id: null, preset_id: null };
+        const importedTheme = {
+          id: "custom_" + Date.now(),
+          name: data.theme_name || file.name.replace(/\.json$/i, ""),
+          desc: "Импортировано из файла",
+          config: { ...STUDIO_CURRENT_STATE },
+        };
+        STUDIO_CUSTOM_THEMES.push(importedTheme);
+        STUDIO_CURRENT_STATE.custom_theme_id = importedTheme.id;
+        try {
+          localStorage.setItem("aliasarr_custom_themes_list", JSON.stringify(STUDIO_CUSTOM_THEMES));
+        } catch (err) {}
+        syncStudioControlsUI();
+        renderStudioPresets();
+        renderStudioSwatches();
+        renderStudioMyThemes();
+        applyStudioLivePreview(true);
+        showToast(`Тема «${importedTheme.name}» успешно импортирована!`, "success");
+      } else {
+        showToast("Неверный формат файла темы", "error");
+      }
+    } catch (err) {
+      showToast("Ошибка чтения файла темы: " + err.message, "error");
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = "";
+}
+
+// Экспортируем глобально для HTML-атрибутов
+window.initDesignStudio = initDesignStudio;
+window.applyStudioPreset = applyStudioPreset;
+window.onStudioBaseToneSelect = onStudioBaseToneSelect;
+window.onStudioAccentSelect = onStudioAccentSelect;
+window.onStudioCustomAccentInput = onStudioCustomAccentInput;
+window.onStudioShellChange = onStudioShellChange;
+window.setStudioContainerWidth = setStudioContainerWidth;
+window.setStudioDensity = setStudioDensity;
+window.setStudioPosterSize = setStudioPosterSize;
+window.setStudioCardStyle = setStudioCardStyle;
+window.onStudioRadiusChange = onStudioRadiusChange;
+window.onStudioBlurChange = onStudioBlurChange;
+window.onStudioOpacityChange = onStudioOpacityChange;
+window.onStudioGlowChange = onStudioGlowChange;
+window.setStudioPreviewMode = setStudioPreviewMode;
+window.applyStudioThemePermanently = applyStudioThemePermanently;
+window.resetStudioTheme = resetStudioTheme;
+window.shuffleStudioTheme = shuffleStudioTheme;
+window.openSaveCustomThemeModal = openSaveCustomThemeModal;
+window.closeSaveCustomThemeModal = closeSaveCustomThemeModal;
+window.confirmSaveCustomTheme = confirmSaveCustomTheme;
+window.deleteCustomTheme = deleteCustomTheme;
+window.activateCustomTheme = activateCustomTheme;
+window.exportStudioTheme = exportStudioTheme;
+window.importStudioThemeDialog = importStudioThemeDialog;
+window.handleStudioThemeFile = handleStudioThemeFile;
+window.setStudioArchetype = setStudioArchetype;
+window.setStudioBadgeShape = setStudioBadgeShape;
+window.setStudioBadgeStyle = setStudioBadgeStyle;
+window.setStudioBadgeFont = setStudioBadgeFont;
+window.setStudioBadgeCase = setStudioBadgeCase;
+window.setStudioBadgeColorMode = setStudioBadgeColorMode;
+window.setStudioUiFont = setStudioUiFont;
+window.setStudioMonoFont = setStudioMonoFont;
+window.setStudioFontScale = setStudioFontScale;
+window.onStudioCustomBaseToneInput = onStudioCustomBaseToneInput;
+window.setStudioScrollbarMode = setStudioScrollbarMode;
+window.setStudioScrollbarColor = setStudioScrollbarColor;
+window.onStudioCustomScrollbarColorInput = onStudioCustomScrollbarColorInput;
+
 // Применяем язык/тему/дизайн/скроллбар из localStorage сразу, не дожидаясь ответа /api/v1/settings —
 // они всё равно будут перезаписаны актуальными значениями в loadGeneralSettings().
 try {
-  applyTheme(localStorage.getItem("vbeacon_theme") || "dark");
-  applyDesign(localStorage.getItem("aliasarr_design") || "classic");
+  const designMigration = localStorage.getItem("aliasarr_v2_migrated");
+  if (!designMigration) {
+    if (localStorage.getItem("aliasarr_design") !== "servarr") {
+      localStorage.setItem("aliasarr_design", "modern");
+    }
+    localStorage.setItem("vbeacon_theme", "slate");
+    localStorage.setItem("aliasarr_v2_migrated", "true");
+  }
+  applyTheme(localStorage.getItem("vbeacon_theme") || "slate");
+  applyDesign(localStorage.getItem("aliasarr_design") || "modern");
   applyScrollbarMode(localStorage.getItem("aliasarr_scrollbar") || "autohide");
   applyGlassMode(localStorage.getItem("aliasarr_glass") || "off");
   applyLanguage(localStorage.getItem("vbeacon_lang") || "ru");

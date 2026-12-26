@@ -67,6 +67,7 @@ data/*
 downloads/*
 !downloads/.gitkeep
 logs/
+logs_*/
 *.log
 
 # Testing & Coverage
@@ -79,6 +80,7 @@ node_modules/
 
 # Agent & Assistant configs
 .agents/
+.agents/skills/custom-design/
 
 # External references & source repositories
 Sonarr/
@@ -86,6 +88,8 @@ sonarr/
 Radarr/
 radarr/
 jellyfin/
+reui/
+ui/
 
 
 # Сертификаты и ключи SSL генерируются при запуске и не должны попадать в репозиторий
