@@ -2,6 +2,7 @@
   "use strict";
 
   const state = { tags: [], profiles: [], lists: [], indexers: [] };
+  const pendingListUpdates = new Set();
   const el = id => document.getElementById(id);
   const safe = value => (typeof escapeHtml === "function" ? escapeHtml(String(value ?? "")) : String(value ?? ""));
   const notify = (message, error = false) => {
@@ -119,18 +120,26 @@
     } catch (error) { notify(error.message, true); }
   }
 
-  function toggleImportListUsername() {
-    if (el("import-list-username-wrap")) el("import-list-username-wrap").style.display = el("import-list-source")?.value === "trakt_list" ? "" : "none";
+  function updateImportListFields() {
+    const source = el("import-list-source")?.value;
+    el("import-list-username-wrap").style.display = source === "trakt_list" ? "" : "none";
+    el("import-list-api-key-wrap").style.display = source === "kinorium" ? "none" : "";
+    el("import-list-source-id").placeholder = source === "kinorium" ? "https://ru.kinorium.com/user/123/collection/movie/456/" : "";
+    const label = el("import-list-source-id-label");
+    label.dataset.i18n = source === "kinorium" ? "imports.url" : "imports.id";
+    label.textContent = t(label.dataset.i18n);
   }
 
   async function createImportList() {
+    const source = el("import-list-source")?.value;
+    const isKinorium = source === "kinorium";
     const payload = {
       name: el("import-list-name")?.value.trim(),
-      source: el("import-list-source")?.value,
+      source,
       source_id: el("import-list-source-id")?.value.trim(),
-      api_key: el("import-list-api-key")?.value || null,
+      api_key: isKinorium ? null : el("import-list-api-key")?.value || null,
       username: el("import-list-username")?.value.trim() || null,
-      enabled: true,
+      enabled: !isKinorium,
       interval_minutes: Number(el("import-list-interval")?.value || 360),
       include_movies: !!el("import-list-movies")?.checked,
       include_series: !!el("import-list-series")?.checked,
@@ -139,7 +148,7 @@
       search_on_add: !!el("import-list-search")?.checked,
       tag_ids: [],
     };
-    if (!payload.name || !payload.source_id) return notify("Укажите название и ID списка", true);
+    if (!payload.name || !payload.source_id) return notify(t("imports.required"), true);
     try {
       await api("/api/v1/import-lists", { method: "POST", body: JSON.stringify(payload) });
       el("import-list-api-key").value = "";
@@ -150,22 +159,71 @@
   function renderImportLists() {
     const container = el("import-lists-list");
     if (!container) return;
-    container.innerHTML = state.lists.length ? state.lists.map(item => `
-      <div class="automation-row"><div class="automation-row-main"><strong>${safe(item.name)}</strong><span class="hint">${safe(item.source)} · каждые ${item.interval_minutes} мин${item.last_error ? ` · Ошибка: ${safe(item.last_error)}` : ""}</span></div>
-      <button class="btn btn-secondary btn-small" onclick="previewImportList(${item.id})">Предпросмотр</button><button class="btn btn-primary btn-small" onclick="syncImportList(${item.id})">Синхронизировать</button><button class="btn-icon-only danger" onclick="deleteImportList(${item.id})"><i data-lucide="trash-2" class="ico-sm"></i></button></div>`).join("") : `<div class="automation-empty">Списки импорта не настроены</div>`;
+    container.innerHTML = state.lists.length ? state.lists.map(item => {
+      const isKinorium = item.source === "kinorium";
+      return `<div>
+        <div class="automation-row"><div class="automation-row-main"><strong>${safe(item.name)}</strong>
+          <span class="hint">${isKinorium ? t("imports.kinorium") : safe(item.source)} · ${item.enabled ? t("imports.interval", {minutes: item.interval_minutes}) : t("imports.disabled")}${item.last_error ? ` · ${t("imports.error")}: ${safe(item.last_error)}` : ""}</span>
+          ${isKinorium ? `<label class="switch-toggle"><input type="checkbox" data-import-list-setting="${item.id}" ${item.search_on_add ? "checked" : ""} onchange="updateKinoriumList(${item.id}, {search_on_add: this.checked})"><span class="switch-slider"></span><span class="switch-title">${t("imports.search")}</span></label>` : ""}
+        </div>
+        <button class="btn btn-secondary btn-small" onclick="previewImportList(${item.id})">${t("imports.preview")}</button>
+        ${isKinorium ? `<button class="btn btn-secondary btn-small" data-import-list-setting="${item.id}" onclick="updateKinoriumList(${item.id}, {enabled: ${!item.enabled}})">${item.enabled ? t("imports.pause") : t("imports.enable")}</button>` : ""}
+        <button class="btn btn-primary btn-small" data-import-list-setting="${item.id}" onclick="syncImportList(${item.id})" ${isKinorium && !item.enabled ? "disabled" : ""}>${t("imports.sync")}</button>
+        <button class="btn-icon-only danger" title="${t("imports.delete")}" onclick="deleteImportList(${item.id})"><i data-lucide="trash-2" class="ico-sm"></i></button></div>
+        ${isKinorium ? `<div id="import-list-preview-${item.id}" aria-live="polite" style="display:none; max-height:40vh; overflow-y:auto"></div>` : ""}
+      </div>`;
+    }).join("") : `<div class="automation-empty">${t("imports.empty")}</div>`;
+  }
+
+  async function updateKinoriumList(listId, changes) {
+    if (pendingListUpdates.has(listId)) return;
+    pendingListUpdates.add(listId);
+    document.querySelectorAll(`[data-import-list-setting="${listId}"]`).forEach(control => { control.disabled = true; });
+    try {
+      const item = await api(`/api/v1/import-lists/${listId}`, { method: "PATCH", body: JSON.stringify(changes) });
+      state.lists = state.lists.map(value => value.id === listId ? item : value);
+    } catch (error) {
+      notify(error.message, true);
+    } finally {
+      pendingListUpdates.delete(listId);
+      renderImportLists();
+      if (window.lucide) window.lucide.createIcons();
+    }
   }
 
   async function previewImportList(listId) {
+    const container = el(`import-list-preview-${listId}`);
+    if (container) {
+      container.style.display = "";
+      container.textContent = t("imports.loading");
+    }
     try {
       const result = await api(`/api/v1/import-lists/${listId}/preview`, { method: "POST" });
-      notify(`Предпросмотр: новых ${result.add_count}, уже есть ${result.existing_count}, дублей ${result.duplicate_count}`);
-    } catch (error) { notify(error.message, true); }
+      const summary = t("imports.summary", result);
+      if (!container) return notify(summary);
+      const details = document.createElement("details");
+      details.open = true;
+      const heading = document.createElement("summary");
+      heading.textContent = `${summary} ${t("imports.skipped", result)}`;
+      const list = document.createElement("ul");
+      for (const entry of result.entries) {
+        const line = document.createElement("li");
+        const action = { add: t("imports.add"), exists: t("imports.exists"), skip: entry.reason };
+        line.textContent = `${entry.title || t("imports.unknown")}${entry.year ? ` (${entry.year})` : ""} · ${action[entry.action]}`;
+        list.append(line);
+      }
+      details.append(heading, list);
+      container.replaceChildren(details);
+    } catch (error) {
+      if (container) container.textContent = error.message;
+      notify(error.message, true);
+    }
   }
 
   async function syncImportList(listId) {
     try {
       await api(`/api/v1/import-lists/${listId}/sync`, { method: "POST" });
-      notify("Синхронизация поставлена в очередь");
+      notify(t("imports.queued"));
       if (typeof loadTasksStatus === "function") loadTasksStatus(true);
     } catch (error) { notify(error.message, true); }
   }
@@ -209,7 +267,7 @@
 
   Object.assign(window, {
     loadAutomationSettings, createAutomationTag, deleteAutomationTag, assignAutomationTag,
-    createDelayProfile, deleteDelayProfile, toggleImportListUsername, createImportList,
+    createDelayProfile, deleteDelayProfile, updateImportListFields, createImportList, updateKinoriumList,
     previewImportList, syncImportList, deleteImportList, loadRecycleBin,
     saveRecycleBinSettings, restoreRecycleEntry, purgeRecycleEntry,
   });

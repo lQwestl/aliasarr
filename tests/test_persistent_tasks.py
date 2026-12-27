@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -10,7 +11,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.models.db import BackgroundTask
 from app.services.task_handlers import clear_task_handlers, register_task_handler
-from app.services.task_manager import TaskManager
+from app.services.task_manager import TaskManager, TaskRetryAfter
 
 
 class PersistentTaskTests(unittest.TestCase):
@@ -133,6 +134,24 @@ class PersistentTaskTests(unittest.TestCase):
         self.assertEqual(calls, [queued.id])
         self.assertEqual(result.status, "completed")
         self.assertEqual(result.result, {"value": 42})
+
+    def test_worker_respects_remote_retry_deadline(self):
+        deadline = dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=10)
+
+        @register_task_handler("limited")
+        async def limited(task, payload):
+            raise TaskRetryAfter("HTTP 429", deadline)
+
+        queued = self.manager.enqueue("limited", "Limited", max_attempts=3)
+        result = asyncio.run(self.manager.run_once())
+        self.assertEqual(result.status, "queued")
+        self.assertEqual(result.attempts, 1)
+        self.assertIsNone(self.manager.claim_next())
+        with self.sessions() as db:
+            self.assertGreaterEqual(
+                db.get(BackgroundTask, queued.id).available_at,
+                deadline.replace(tzinfo=None) - dt.timedelta(seconds=1),
+            )
 
     def test_failed_handler_retries_then_reaches_terminal_status(self):
         @register_task_handler("fail")
