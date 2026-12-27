@@ -28,7 +28,7 @@ from app.models.db import (
 )
 from app.services.log_service import purge_old_logs
 from app.services.settings_service import get_or_create_settings
-from app.services.user_service import require_admin, require_permission, require_any_permission, get_current_user
+from app.services.user_service import require_admin, require_permission, require_any_permission, get_current_user, require_oidc_owner
 
 import platform
 import sqlite3
@@ -390,7 +390,7 @@ def create_backup(
         return result
 
 
-@router.get("/backups/{name}/download")
+@router.get("/backups/{name}/download", dependencies=[Depends(require_oidc_owner)])
 def download_backup(name: str, current_user: User = Depends(require_admin)):
     safe_name = os.path.basename(name)
     path = os.path.join(BACKUP_DIR, safe_name)
@@ -435,7 +435,7 @@ class RestoreExistingIn(BaseModel):
     mode: str = "auto"  # "auto" | "full" | "config_only"
 
 
-@router.post("/backups/restore-existing")
+@router.post("/backups/restore-existing", dependencies=[Depends(require_oidc_owner)])
 def restore_existing_backup(
     payload: RestoreExistingIn,
     db: Session = Depends(get_db),
@@ -452,7 +452,7 @@ def restore_existing_backup(
         return res
 
 
-@router.post("/backups/restore")
+@router.post("/backups/restore", dependencies=[Depends(require_oidc_owner)])
 async def restore_backup(
     file: UploadFile = File(...),
     mode: str = "auto",

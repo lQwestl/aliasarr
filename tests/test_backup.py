@@ -54,6 +54,19 @@ class TestBackupService(unittest.TestCase):
         if os.path.exists(self.test_dir):
             shutil.rmtree(self.test_dir)
 
+    def test_backup_notifications_only_attach_archives_without_oidc(self):
+        Session = self._file_db("notification.db")
+        for issuer in ("https://id.example.test", ""):
+            with self.subTest(oidc=bool(issuer)), Session() as db, patch.dict(
+                os.environ, {"ALIASARR_OIDC_ISSUER": issuer},
+            ), patch("app.services.backup_service.notify_all_sync") as notify:
+                backup = create_backup(db, backup_type="config")
+                path = os.path.join(self.test_dir, backup["name"])
+                self.assertTrue(os.path.isfile(path))
+                notify.assert_called_once()
+                self.assertEqual(notify.call_args.kwargs["event_type"], "backup")
+                self.assertEqual(notify.call_args.kwargs["file_path"], None if issuer else path)
+
     def test_inspect_modern_backup_manifest(self):
         manifest_data = {
             "app": "Aliasarr",

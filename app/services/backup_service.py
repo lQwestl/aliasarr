@@ -51,6 +51,7 @@ except ImportError:
 
 from app.services.audit_service import log_audit
 from app.services.notifications import notify_all_sync
+from app.oidc import oidc_enabled
 from app.services.settings_service import get_or_create_settings, write_api_key_file
 
 logger = logging.getLogger("aliasarr.backup")
@@ -246,7 +247,7 @@ def create_backup(
             db=None,
             event_type="backup",
             message=f"Создана резервная копия Aliasarr: {filename} ({backup_type}). Размер: {file_size / (1024*1024):.2f} МБ",
-            file_path=archive_path,
+            file_path=None if oidc_enabled() else archive_path,
         )
     except Exception:
         pass
