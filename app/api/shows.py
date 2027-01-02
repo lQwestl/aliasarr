@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Optional, List, Dict, Any
 
+import asyncio
 import datetime as dt
+import errno
 import logging
 import os
 import shutil
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, UploadFile, File
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import IntegrityError
@@ -650,52 +653,164 @@ def get_show(show_id: int, db: Session = Depends(get_db), current_user: User = D
     return _attach_computed_fields(db, [show])[0]
 
 
-@router.delete("/{show_id}", status_code=204, summary="Удалить тайтл из библиотеки")
-async def delete_show(
-    show_id: int,
-    delete_files: bool = Query(False, description="Удалить карточку вместе с физическими файлами и директорией на диске"),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("manage_library")),
-):
-    """
-    Удаление карточки тайтла из библиотеки.
-    Если delete_files=True, безвозвратно удаляет физические файлы серий и корневую папку тайтла на диске.
-    Если delete_files=False, удаляется только запись из базы данных, а файлы на диске сохраняются.
-    """
-    show = db.get(Show, show_id)
-    if not show:
-        raise HTTPException(404, "Show not found")
+MAX_REPORTED_FAILED_PATHS = 10
 
-    show_title = show.title
-    show_path = show.path
-    episodes = db.query(Episode).filter_by(show_id=show.id).all()
 
-    if delete_files:
-        settings = get_or_create_settings(db)
-        _validate_destructive_media_paths(
-            settings,
-            [show_path, *(ep.file_path for ep in episodes)],
+@dataclass
+class _MediaDeleteReport:
+    """Фактический итог удаления медиафайлов и директорий с диска."""
+
+    deleted_files_count: int = 0
+    removed_episode_ids: set[int] = field(default_factory=set)
+    failed_paths: list[str] = field(default_factory=list)
+    first_error: Optional[Exception] = None
+    directory_failed: bool = False
+
+    @property
+    def has_failures(self) -> bool:
+        return bool(self.failed_paths)
+
+    def record_failure(self, path: str, exc: Exception, *, is_dir: bool = False) -> None:
+        if path and path not in self.failed_paths:
+            self.failed_paths.append(path)
+        if self.first_error is None:
+            self.first_error = exc
+        if is_dir:
+            self.directory_failed = True
+
+
+def _classify_media_delete_error(
+    exc: Optional[Exception],
+    *,
+    recycle_enabled: bool = False,
+) -> tuple[str, str, str]:
+    """Определяет причину сбоя ФС и подсказку по решению без утечки трассировки."""
+    err_no = getattr(exc, "errno", None)
+    win_err = getattr(exc, "winerror", None)
+    if isinstance(exc, PermissionError) or err_no in (errno.EACCES, errno.EPERM):
+        return (
+            "permission_denied",
+            "нет прав доступа на удаление файлов или папки",
+            "Проверьте права доступа (PUID/PGID или владельца папки) или снимите галочку «Удалить файлы с диска», чтобы удалить только запись из библиотеки.",
         )
+    if err_no == errno.EROFS:
+        return (
+            "read_only_fs",
+            "файловая система смонтирована только для чтения",
+            "Проверьте режим монтирования тома (rw вместо ro) или снимите галочку «Удалить файлы с диска».",
+        )
+    if err_no in (errno.EBUSY, errno.ETXTBSY) or win_err in (32, 33):
+        return (
+            "file_in_use",
+            "файл или папка заняты другим процессом",
+            "Остановите воспроизведение или раздачу в торрент-клиенте и повторите попытку, либо снимите галочку «Удалить файлы с диска».",
+        )
+    if recycle_enabled:
+        return (
+            "recycle_bin_error",
+            "не удалось переместить файлы в корзину",
+            "Проверьте права доступа и свободное место в папке корзины, отключите корзину или снимите галочку «Удалить файлы с диска».",
+        )
+    return (
+        "io_error",
+        "ошибка ввода-вывода при удалении файлов с диска",
+        "Проверьте доступность хранилища и логи сервера, либо снимите галочку «Удалить файлы с диска».",
+    )
 
-        def _remove_files_sync(f_paths: list[str], s_path: Optional[str]):
-            if s_path and os.path.isdir(s_path):
-                try:
-                    _remove_or_recycle_path(s_path, settings, operation="show_delete")
-                    return
-                except Exception:
-                    logger.exception("Не удалось удалить или переместить в корзину папку %s", s_path)
-            for f in f_paths:
-                if f and os.path.isfile(f):
-                    try:
-                        _remove_or_recycle_path(f, settings, operation="show_delete")
-                    except Exception:
-                        logger.exception("Не удалось удалить или переместить в корзину файл %s", f)
 
-        import asyncio
-        file_paths_to_delete = [ep.file_path for ep in episodes if ep.file_path]
-        await asyncio.to_thread(_remove_files_sync, file_paths_to_delete, show_path)
+def _build_media_delete_conflict_response(
+    *,
+    show_title: str,
+    report: _MediaDeleteReport,
+    settings,
+    mode: str,
+) -> JSONResponse:
+    recycle_enabled = bool(getattr(settings, "recycle_bin_enabled", False))
+    reason, reason_text, hint = _classify_media_delete_error(
+        report.first_error,
+        recycle_enabled=recycle_enabled,
+    )
+    reported_paths = report.failed_paths[:MAX_REPORTED_FAILED_PATHS]
+    sample = ", ".join(reported_paths[:3])
+    more = f" (+ ещё {len(report.failed_paths) - 3})" if len(report.failed_paths) > 3 else ""
+    if mode == "show":
+        prefix = f"Карточка «{show_title}» сохранена, так как не удалось удалить папку или файлы с диска"
+    else:
+        prefix = f"Не удалось удалить выбранные файлы тайтла «{show_title}»"
+    detail = f"{prefix} ({reason_text}): {sample}{more}. {hint}"
+    return JSONResponse(
+        status_code=409,
+        content={
+            "detail": detail,
+            "code": "media_delete_failed",
+            "reason": reason,
+            "reason_text": reason_text,
+            "hint": hint,
+            "failed_paths": reported_paths,
+            "failed_count": len(report.failed_paths),
+            "deleted_files_count": report.deleted_files_count,
+            "card_deleted": False,
+        },
+    )
 
-    # 3. Очищаем зависимые записи истории загрузок, слежения и логов перед удалением шоу
+
+def _clear_episode_file_state(ep: Episode, *, reset_to_wanted: bool = False) -> None:
+    ep.file_path = None
+    ep.file_size = 0
+    ep.quality = None
+    ep.custom_formats = None
+    ep.languages = None
+    ep.progress = 0
+    if reset_to_wanted:
+        ep.status = EpisodeStatus.WANTED
+        ep.monitored = True
+
+
+def _remove_show_files_sync(
+    episodes_data: list[tuple[int, str]],
+    s_path: Optional[str],
+    settings,
+) -> _MediaDeleteReport:
+    report = _MediaDeleteReport()
+    dir_removed = False
+    if s_path and os.path.isdir(s_path):
+        existing_ep_ids = [
+            ep_id for ep_id, fpath in episodes_data if fpath and os.path.isfile(fpath)
+        ]
+        try:
+            _remove_or_recycle_path(s_path, settings, operation="show_delete")
+            dir_removed = True
+            report.deleted_files_count += len(existing_ep_ids)
+            report.removed_episode_ids.update(existing_ep_ids)
+        except Exception as exc:
+            logger.exception("Не удалось удалить или переместить в корзину папку %s", s_path)
+            report.record_failure(s_path, exc, is_dir=True)
+
+    for ep_id, fpath in episodes_data:
+        if dir_removed and ep_id in report.removed_episode_ids and not os.path.isfile(fpath):
+            continue
+        if fpath and os.path.isfile(fpath):
+            try:
+                if _remove_or_recycle_path(fpath, settings, operation="show_delete"):
+                    report.deleted_files_count += 1
+                    report.removed_episode_ids.add(ep_id)
+            except Exception as exc:
+                logger.exception("Не удалось удалить или переместить в корзину файл %s", fpath)
+                report.record_failure(fpath, exc)
+
+    return report
+
+
+def _finalize_show_db_deletion(
+    *,
+    db: Session,
+    show: Show,
+    delete_files: bool,
+    current_user: User,
+) -> tuple[str, Optional[int]]:
+    show_id = show.id
+    show_title = show.title
+
     try:
         from app.models.db import DownloadHistory, TrackedRelease, ReleaseLog
         db.query(DownloadHistory).filter(DownloadHistory.show_id == show.id).delete(synchronize_session=False)
@@ -726,6 +841,75 @@ async def delete_show(
         username=getattr(current_user, "username", "admin"),
         user=current_user,
     )
+    return show_title, coll_id
+
+
+async def _execute_show_delete(
+    *,
+    show: Show,
+    delete_files: bool,
+    db: Session,
+    current_user: User,
+    as_content_response: bool,
+):
+    show_id = show.id
+    show_title = show.title
+    show_path = show.path
+    episodes = db.query(Episode).filter_by(show_id=show.id).all()
+    affected_eps = len(episodes)
+    deleted_files = 0
+
+    if delete_files:
+        settings = get_or_create_settings(db)
+        _validate_destructive_media_paths(
+            settings,
+            [show_path, *(ep.file_path for ep in episodes)],
+        )
+        episodes_data = [(ep.id, ep.file_path) for ep in episodes if ep.file_path]
+        report = await asyncio.to_thread(
+            _remove_show_files_sync,
+            episodes_data,
+            show_path,
+            settings,
+        )
+        deleted_files = report.deleted_files_count
+        if report.has_failures:
+            if report.removed_episode_ids:
+                for ep in episodes:
+                    if ep.id in report.removed_episode_ids:
+                        _clear_episode_file_state(ep)
+                        db.add(ep)
+                db.commit()
+            reason, reason_text, _ = _classify_media_delete_error(
+                report.first_error,
+                recycle_enabled=bool(getattr(settings, "recycle_bin_enabled", False)),
+            )
+            log_audit(
+                db,
+                "show.delete_failed",
+                f"Не удалось удалить файлы тайтла «{show_title}» ({reason_text}); карточка сохранена (удалено файлов: {deleted_files}, ошибок: {len(report.failed_paths)})",
+                username=getattr(current_user, "username", "admin"),
+                user=current_user,
+                details={
+                    "show_id": show_id,
+                    "reason": reason,
+                    "failed_paths": report.failed_paths[:MAX_REPORTED_FAILED_PATHS],
+                    "deleted_files_count": deleted_files,
+                },
+            )
+            return _build_media_delete_conflict_response(
+                show_title=show_title,
+                report=report,
+                settings=settings,
+                mode="show",
+            )
+
+    _finalize_show_db_deletion(
+        db=db,
+        show=show,
+        delete_files=delete_files,
+        current_user=current_user,
+    )
 
     from app.services.notifications import notify_all
     msg = f"🗑 Удалена карточка «{show_title}» (вместе с файлами на диске)" if delete_files else f"🗑 Удалена карточка «{show_title}» (файлы сохранены на диске)"
@@ -733,6 +917,86 @@ async def delete_show(
         await notify_all(db, "series_delete", msg)
     except Exception:
         pass
+
+    if as_content_response:
+        return DeleteContentResponse(
+            success=True,
+            delete_mode="show",
+            deleted_files_count=deleted_files,
+            episodes_affected_count=affected_eps,
+            message=f"Тайтл «{show_title}» успешно удален",
+        )
+    return Response(status_code=204)
+
+
+def _process_episodes_media_deletion(
+    *,
+    episodes: list[Episode],
+    delete_files: bool,
+    reset_to_wanted: bool,
+    settings,
+    operation: str,
+    companion_operation: str,
+    db: Session,
+    season_folders_to_check: Optional[set[str]] = None,
+) -> _MediaDeleteReport:
+    report = _MediaDeleteReport()
+    for ep in episodes:
+        failed_primary = False
+        if ep.file_path:
+            fpath = ep.file_path
+            if delete_files and os.path.isfile(fpath):
+                try:
+                    if _remove_or_recycle_path(fpath, settings, operation=operation):
+                        report.deleted_files_count += 1
+                        report.removed_episode_ids.add(ep.id)
+                    if season_folders_to_check is not None:
+                        season_folders_to_check.add(os.path.dirname(fpath))
+
+                    for companion in iter_companion_files(fpath, DELETABLE_COMPANION_EXTENSIONS):
+                        try:
+                            _remove_or_recycle_path(companion, settings, operation=companion_operation)
+                        except Exception:
+                            logger.warning("Не удалось удалить сопутствующий файл %s", companion, exc_info=True)
+                except Exception as exc:
+                    logger.exception("Не удалось удалить или переместить в корзину файл %s", fpath)
+                    report.record_failure(fpath, exc)
+                    failed_primary = True
+
+            if not failed_primary:
+                _clear_episode_file_state(ep, reset_to_wanted=reset_to_wanted)
+                db.add(ep)
+        elif reset_to_wanted:
+            ep.status = EpisodeStatus.WANTED
+            ep.monitored = True
+            db.add(ep)
+    return report
+
+
+@router.delete("/{show_id}", status_code=204, summary="Удалить тайтл из библиотеки")
+async def delete_show(
+    show_id: int,
+    delete_files: bool = Query(False, description="Удалить карточку вместе с физическими файлами и директорией на диске"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("manage_library")),
+):
+    """
+    Удаление карточки тайтла из библиотеки.
+    Если delete_files=True, удаляет физические файлы серий и корневую папку тайтла на диске;
+    при ошибке ФС карточка сохраняется в БД и возвращается 409 с причиной и решением.
+    Если delete_files=False, удаляется только запись из базы данных, а файлы на диске сохраняются.
+    """
+    show = db.get(Show, show_id)
+    if not show:
+        raise HTTPException(404, "Show not found")
+
+    return await _execute_show_delete(
+        show=show,
+        delete_files=delete_files,
+        db=db,
+        current_user=current_user,
+        as_content_response=False,
+    )
 
 
 @router.post("/{show_id}/delete-content", response_model=DeleteContentResponse, summary="Гранулярное удаление тайтла, сезонов или серий")
@@ -752,89 +1016,13 @@ async def delete_content(
     if not show:
         raise HTTPException(404, "Show not found")
 
-    deleted_files = 0
-    affected_eps = 0
-
     if payload.delete_mode == "show":
-        show_title = show.title
-        show_path = show.path
-        episodes = db.query(Episode).filter_by(show_id=show.id).all()
-        affected_eps = len(episodes)
-
-        if payload.delete_files:
-            settings = get_or_create_settings(db)
-            _validate_destructive_media_paths(
-                settings,
-                [show_path, *(ep.file_path for ep in episodes)],
-            )
-
-            def _remove_files_sync(f_paths: list[str], s_path: Optional[str]) -> int:
-                count = 0
-                if s_path and os.path.isdir(s_path):
-                    count = sum(1 for path in f_paths if path and os.path.isfile(path))
-                    try:
-                        _remove_or_recycle_path(s_path, settings, operation="show_delete")
-                        return count
-                    except Exception:
-                        logger.exception("Не удалось удалить или переместить в корзину папку %s", s_path)
-                for f in f_paths:
-                    if f and os.path.isfile(f):
-                        try:
-                            if _remove_or_recycle_path(f, settings, operation="show_delete"):
-                                count += 1
-                        except Exception:
-                            logger.exception("Не удалось удалить или переместить в корзину файл %s", f)
-                return count
-
-            import asyncio
-            file_paths_to_delete = [ep.file_path for ep in episodes if ep.file_path]
-            deleted_files = await asyncio.to_thread(_remove_files_sync, file_paths_to_delete, show_path)
-
-        # Очищаем зависимые записи истории загрузок, слежения и логов перед удалением шоу
-        try:
-            from app.models.db import DownloadHistory, TrackedRelease, ReleaseLog
-            db.query(DownloadHistory).filter(DownloadHistory.show_id == show.id).delete(synchronize_session=False)
-            db.query(TrackedRelease).filter(TrackedRelease.show_id == show.id).delete(synchronize_session=False)
-            db.query(ReleaseLog).filter(ReleaseLog.show_id == show.id).delete(synchronize_session=False)
-        except Exception:
-            pass
-
-        coll_id = getattr(show, "collection_id", None)
-
-        db.delete(show)
-        db.commit()
-
-        if coll_id:
-            from app.services.collection_service import cleanup_empty_collections
-            cleanup_empty_collections(db, coll_id)
-
-        from app.services.auto_search import clear_rejected_cache_for_show
-        clear_rejected_cache_for_show(show_id)
-
-        from app.services.cover_service import delete_show_cover
-        delete_show_cover(show_id)
-
-        log_audit(
-            db,
-            "show.delete",
-            f"Удалена карточка «{show_title}» (удаление файлов с диска: {'да' if payload.delete_files else 'нет'})",
-            username=getattr(current_user, "username", "admin"),
-            user=current_user,
-        )
-
-        from app.services.notifications import notify_all
-        msg = f"🗑 Удалена карточка «{show_title}» (вместе с файлами на диске)" if payload.delete_files else f"🗑 Удалена карточка «{show_title}» (файлы сохранены на диске)"
-        try:
-            await notify_all(db, "series_delete", msg)
-        except Exception:
-            pass
-
-        return DeleteContentResponse(
-            success=True,
-            delete_mode="show",
-            deleted_files_count=deleted_files,
-            episodes_affected_count=affected_eps,
-            message=f"Тайтл «{show_title}» успешно удален",
+        return await _execute_show_delete(
+            show=show,
+            delete_files=payload.delete_files,
+            db=db,
+            current_user=current_user,
+            as_content_response=True,
         )
 
     elif payload.delete_mode == "seasons":
@@ -848,46 +1036,24 @@ async def delete_content(
         ).all()
         affected_eps = len(episodes)
 
+        settings = get_or_create_settings(db) if payload.delete_files else None
         if payload.delete_files:
-            settings = get_or_create_settings(db)
             _validate_destructive_media_paths(
                 settings,
                 [ep.file_path for ep in episodes],
             )
 
-        season_folders_to_check = set()
-
-        for ep in episodes:
-            if ep.file_path:
-                if payload.delete_files and os.path.isfile(ep.file_path):
-                    try:
-                        # Удаляем файл серии
-                        fpath = ep.file_path
-                        if _remove_or_recycle_path(fpath, settings, operation="season_delete"):
-                            deleted_files += 1
-                        season_folders_to_check.add(os.path.dirname(fpath))
-
-                        # Удаляем сопутствующие файлы субтитров/аудио/обложек
-                        for companion in iter_companion_files(fpath, DELETABLE_COMPANION_EXTENSIONS):
-                            try:
-                                _remove_or_recycle_path(companion, settings, operation="season_companion_delete")
-                            except Exception:
-                                pass
-                    except Exception:
-                        pass
-
-                ep.file_path = None
-                ep.file_size = 0
-                ep.quality = None
-                ep.custom_formats = None
-                ep.languages = None
-                ep.progress = 0
-
-            if payload.reset_to_wanted:
-                ep.status = EpisodeStatus.WANTED
-                ep.monitored = True
-
-            db.add(ep)
+        season_folders_to_check: set[str] = set()
+        report = _process_episodes_media_deletion(
+            episodes=episodes,
+            delete_files=payload.delete_files,
+            reset_to_wanted=payload.reset_to_wanted,
+            settings=settings,
+            operation="season_delete",
+            companion_operation="season_companion_delete",
+            db=db,
+            season_folders_to_check=season_folders_to_check,
+        )
 
         # Удаляем опустевшие папки сезонов.
         # Папка сезона — это родитель удалённого файла, а он не обязан быть
@@ -915,10 +1081,36 @@ async def delete_content(
         db.commit()
 
         s_str = ", ".join(str(s) for s in sorted(target_seasons))
+        if report.has_failures:
+            reason, reason_text, _ = _classify_media_delete_error(
+                report.first_error,
+                recycle_enabled=bool(getattr(settings, "recycle_bin_enabled", False)),
+            )
+            log_audit(
+                db,
+                "show.delete_failed",
+                f"Не удалось удалить часть файлов сезонов {s_str} тайтла «{show.title}» ({reason_text}; удалено: {report.deleted_files_count}, ошибок: {len(report.failed_paths)})",
+                username=getattr(current_user, "username", "admin"),
+                user=current_user,
+                details={
+                    "show_id": show.id,
+                    "delete_mode": "seasons",
+                    "reason": reason,
+                    "failed_paths": report.failed_paths[:MAX_REPORTED_FAILED_PATHS],
+                    "deleted_files_count": report.deleted_files_count,
+                },
+            )
+            return _build_media_delete_conflict_response(
+                show_title=show.title,
+                report=report,
+                settings=settings,
+                mode="seasons",
+            )
+
         log_audit(
             db,
             "show.delete_seasons",
-            f"Удалены файлы сезонов {s_str} тайтла «{show.title}» ({affected_eps} серий, удалено файлов: {deleted_files}, сброс в поиск: {'да' if payload.reset_to_wanted else 'нет'})",
+            f"Удалены файлы сезонов {s_str} тайтла «{show.title}» ({affected_eps} серий, удалено файлов: {report.deleted_files_count}, сброс в поиск: {'да' if payload.reset_to_wanted else 'нет'})",
             username=getattr(current_user, "username", "admin"),
             user=current_user,
         )
@@ -926,7 +1118,7 @@ async def delete_content(
         return DeleteContentResponse(
             success=True,
             delete_mode="seasons",
-            deleted_files_count=deleted_files,
+            deleted_files_count=report.deleted_files_count,
             episodes_affected_count=affected_eps,
             message=f"Сезоны {s_str} успешно удалены ({affected_eps} серий переведено в поиск)",
         )
@@ -942,49 +1134,55 @@ async def delete_content(
         ).all()
         affected_eps = len(episodes)
 
+        settings = get_or_create_settings(db) if payload.delete_files else None
         if payload.delete_files:
-            settings = get_or_create_settings(db)
             _validate_destructive_media_paths(
                 settings,
                 [ep.file_path for ep in episodes],
             )
 
-        for ep in episodes:
-            if ep.file_path:
-                if payload.delete_files and os.path.isfile(ep.file_path):
-                    try:
-                        fpath = ep.file_path
-                        if _remove_or_recycle_path(fpath, settings, operation="episode_delete"):
-                            deleted_files += 1
-
-                        # Удаляем сопутствующие файлы субтитров/аудио/обложек
-                        for companion in iter_companion_files(fpath, DELETABLE_COMPANION_EXTENSIONS):
-                            try:
-                                _remove_or_recycle_path(companion, settings, operation="episode_companion_delete")
-                            except Exception:
-                                pass
-                    except Exception:
-                        pass
-
-                ep.file_path = None
-                ep.file_size = 0
-                ep.quality = None
-                ep.custom_formats = None
-                ep.languages = None
-                ep.progress = 0
-
-            if payload.reset_to_wanted:
-                ep.status = EpisodeStatus.WANTED
-                ep.monitored = True
-
-            db.add(ep)
+        report = _process_episodes_media_deletion(
+            episodes=episodes,
+            delete_files=payload.delete_files,
+            reset_to_wanted=payload.reset_to_wanted,
+            settings=settings,
+            operation="episode_delete",
+            companion_operation="episode_companion_delete",
+            db=db,
+        )
 
         db.commit()
+
+        if report.has_failures:
+            reason, reason_text, _ = _classify_media_delete_error(
+                report.first_error,
+                recycle_enabled=bool(getattr(settings, "recycle_bin_enabled", False)),
+            )
+            log_audit(
+                db,
+                "show.delete_failed",
+                f"Не удалось удалить часть файлов серий тайтла «{show.title}» ({reason_text}; удалено: {report.deleted_files_count}, ошибок: {len(report.failed_paths)})",
+                username=getattr(current_user, "username", "admin"),
+                user=current_user,
+                details={
+                    "show_id": show.id,
+                    "delete_mode": "episodes",
+                    "reason": reason,
+                    "failed_paths": report.failed_paths[:MAX_REPORTED_FAILED_PATHS],
+                    "deleted_files_count": report.deleted_files_count,
+                },
+            )
+            return _build_media_delete_conflict_response(
+                show_title=show.title,
+                report=report,
+                settings=settings,
+                mode="episodes",
+            )
 
         log_audit(
             db,
             "show.delete_episodes",
-            f"Удалены файлы {affected_eps} серий тайтла «{show.title}» (удалено файлов: {deleted_files}, сброс в поиск: {'да' if payload.reset_to_wanted else 'нет'})",
+            f"Удалены файлы {affected_eps} серий тайтла «{show.title}» (удалено файлов: {report.deleted_files_count}, сброс в поиск: {'да' if payload.reset_to_wanted else 'нет'})",
             username=getattr(current_user, "username", "admin"),
             user=current_user,
         )
@@ -992,7 +1190,7 @@ async def delete_content(
         return DeleteContentResponse(
             success=True,
             delete_mode="episodes",
-            deleted_files_count=deleted_files,
+            deleted_files_count=report.deleted_files_count,
             episodes_affected_count=affected_eps,
             message=f"{affected_eps} серий успешно удалены и переведены в поиск",
         )

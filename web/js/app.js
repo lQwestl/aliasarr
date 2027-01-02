@@ -1711,6 +1711,22 @@ const TRANSLATIONS = {
     "show.delete_reset_wanted": "Перевести удаленные серии в статус «В поиске» (Wanted)",
     "show.delete_season_action": "Удалить сезон",
     "show.delete_episode_action": "Удалить серию",
+    "show.delete_err_title": "Не удалось удалить данные с диска",
+    "show.delete_err_card_kept": "Карточка тайтла оставлена в библиотеке.",
+    "show.delete_err_reason_label": "Причина",
+    "show.delete_err_hint_label": "Решение",
+    "show.delete_err_paths_label": "Проблемные пути",
+    "show.delete_err_partial": "Часть файлов уже удалена с диска: {count}.",
+    "show.delete_err_reason_permission_denied": "Нет прав доступа на удаление файлов или папки",
+    "show.delete_err_hint_permission_denied": "Проверьте права доступа на диске (PUID/PGID или владельца папки) или снимите галочку «Удалить файлы с диска», чтобы удалить только запись из библиотеки.",
+    "show.delete_err_reason_read_only_fs": "Файловая система смонтирована только для чтения",
+    "show.delete_err_hint_read_only_fs": "Проверьте режим монтирования тома в Docker (rw вместо ro) или снимите галочку «Удалить файлы с диска».",
+    "show.delete_err_reason_file_in_use": "Файл или папка заняты другим процессом",
+    "show.delete_err_hint_file_in_use": "Остановите воспроизведение или раздачу в торрент-клиенте и повторите попытку, либо снимите галочку «Удалить файлы с диска».",
+    "show.delete_err_reason_recycle_bin_error": "Не удалось переместить файлы в корзину",
+    "show.delete_err_hint_recycle_bin_error": "Проверьте права доступа и свободное место в папке корзины, отключите корзину или снимите галочку «Удалить файлы с диска».",
+    "show.delete_err_reason_io_error": "Ошибка ввода-вывода при удалении файлов с диска",
+    "show.delete_err_hint_io_error": "Проверьте доступность хранилища и логи сервера, либо снимите галочку «Удалить файлы с диска».",
     "show.confirm_change_category": "Сменить категорию? Это изменит папку/шаблон переименования при следующем скачивании и вид карточки, но уже скачанные файлы никуда не переместятся автоматически.",
     "show.season": "Сезон",
     "show.download_wanted_episodes": "Скачать выбранные серии",
@@ -3500,6 +3516,22 @@ const TRANSLATIONS = {
     "show.delete_reset_wanted": "Reset deleted episodes to «Wanted» status",
     "show.delete_season_action": "Delete Season",
     "show.delete_episode_action": "Delete Episode",
+    "show.delete_err_title": "Failed to remove media from disk",
+    "show.delete_err_card_kept": "The title card was kept in your library.",
+    "show.delete_err_reason_label": "Reason",
+    "show.delete_err_hint_label": "Solution",
+    "show.delete_err_paths_label": "Affected paths",
+    "show.delete_err_partial": "Some files were already removed from disk: {count}.",
+    "show.delete_err_reason_permission_denied": "Permission denied while removing files or directory",
+    "show.delete_err_hint_permission_denied": "Check filesystem permissions (PUID/PGID or folder owner), or uncheck «Delete files» to remove only the library entry.",
+    "show.delete_err_reason_read_only_fs": "Filesystem is mounted read-only",
+    "show.delete_err_hint_read_only_fs": "Check your Docker volume mount mode (rw instead of ro), or uncheck «Delete files».",
+    "show.delete_err_reason_file_in_use": "File or directory is locked by another process",
+    "show.delete_err_hint_file_in_use": "Stop playback or seeding in your torrent client and retry, or uncheck «Delete files».",
+    "show.delete_err_reason_recycle_bin_error": "Failed to move files to the recycle bin",
+    "show.delete_err_hint_recycle_bin_error": "Check permissions and free space in the recycle bin directory, disable the recycle bin, or uncheck «Delete files».",
+    "show.delete_err_reason_io_error": "I/O error while removing files from disk",
+    "show.delete_err_hint_io_error": "Check storage availability and server logs, or uncheck «Delete files».",
     "show.confirm_change_category": "Change category? This will update the destination folder and renaming template for future downloads and the card view, but existing files will not be moved automatically.",
     "show.season": "Season",
     "show.download_wanted_episodes": "Download Selected Episodes",
@@ -13097,8 +13129,102 @@ let PENDING_DELETE_SHOW_ID = null;
 let CURRENT_DELETE_MODE = 'show'; // 'show' | 'seasons'
 let PENDING_DELETE_SHOW_DATA = null;
 
+function clearDeleteModalError() {
+  const box = document.getElementById("delete-show-error-box");
+  if (!box) return;
+  box.style.display = "none";
+  box.replaceChildren();
+}
+
+function renderDeleteModalError(err) {
+  const box = document.getElementById("delete-show-error-box");
+  if (!box) return;
+  const raw = err && err.rawResponse ? err.rawResponse : null;
+
+  box.replaceChildren();
+  const header = document.createElement("div");
+  header.style.cssText = "display:flex; align-items:flex-start; gap:8px; font-weight:600; color:var(--danger); margin-bottom:6px;";
+  const icon = document.createElement("i");
+  icon.setAttribute("data-lucide", "alert-triangle");
+  icon.className = "ico-sm";
+  icon.style.flexShrink = "0";
+  const titleSpan = document.createElement("span");
+
+  if (raw && raw.code === "media_delete_failed") {
+    titleSpan.textContent = t("show.delete_err_title");
+    header.append(icon, titleSpan);
+    box.append(header);
+
+    const reasonKey = `show.delete_err_reason_${raw.reason}`;
+    const hintKey = `show.delete_err_hint_${raw.reason}`;
+    const reasonVal = t(reasonKey);
+    const hintVal = t(hintKey);
+    const reasonText = (reasonVal !== reasonKey ? reasonVal : raw.reason_text) || err.message;
+    const hintText = (hintVal !== hintKey ? hintVal : raw.hint) || "";
+
+    const reasonLine = document.createElement("div");
+    reasonLine.style.marginBottom = "4px";
+    const reasonStrong = document.createElement("strong");
+    reasonStrong.textContent = `${t("show.delete_err_reason_label")}: `;
+    reasonLine.append(reasonStrong, document.createTextNode(reasonText));
+    box.append(reasonLine);
+
+    if (hintText) {
+      const hintLine = document.createElement("div");
+      hintLine.style.marginBottom = "4px";
+      const hintStrong = document.createElement("strong");
+      hintStrong.textContent = `${t("show.delete_err_hint_label")}: `;
+      hintLine.append(hintStrong, document.createTextNode(hintText));
+      box.append(hintLine);
+    }
+
+    if (CURRENT_DELETE_MODE === "show" && raw.card_deleted === false) {
+      const keptLine = document.createElement("div");
+      keptLine.style.cssText = "color:var(--text-muted); font-size:12px; margin-bottom:4px;";
+      keptLine.textContent = t("show.delete_err_card_kept");
+      box.append(keptLine);
+    }
+
+    if (raw.deleted_files_count > 0) {
+      const partialLine = document.createElement("div");
+      partialLine.style.cssText = "color:var(--text-muted); font-size:12px; margin-bottom:4px;";
+      partialLine.textContent = t("show.delete_err_partial", { count: raw.deleted_files_count });
+      box.append(partialLine);
+    }
+
+    if (Array.isArray(raw.failed_paths) && raw.failed_paths.length) {
+      const pathsLabel = document.createElement("div");
+      pathsLabel.style.cssText = "color:var(--text-muted); font-size:12px; margin-top:6px;";
+      pathsLabel.textContent = `${t("show.delete_err_paths_label")}:`;
+      const list = document.createElement("ul");
+      list.style.cssText = "margin:4px 0 0 18px; padding:0; font-size:12px; word-break:break-all;";
+      for (const path of raw.failed_paths) {
+        const li = document.createElement("li");
+        li.className = "mono";
+        li.textContent = String(path);
+        list.append(li);
+      }
+      if (raw.failed_count > raw.failed_paths.length) {
+        const moreLi = document.createElement("li");
+        moreLi.style.color = "var(--text-muted)";
+        moreLi.textContent = `+${raw.failed_count - raw.failed_paths.length}`;
+        list.append(moreLi);
+      }
+      box.append(pathsLabel, list);
+    }
+  } else {
+    titleSpan.textContent = (err && err.message) ? err.message : t("show.delete_err_title");
+    header.append(icon, titleSpan);
+    box.append(header);
+  }
+
+  box.style.display = "block";
+  if (window.lucide) lucide.createIcons();
+}
+
 function switchDeleteMode(mode) {
   CURRENT_DELETE_MODE = mode;
+  clearDeleteModalError();
   const showBtn = document.getElementById("delete-tab-show-btn");
   const seasonsBtn = document.getElementById("delete-tab-seasons-btn");
   const showPanel = document.getElementById("delete-mode-show-panel");
@@ -13122,6 +13248,7 @@ function switchDeleteMode(mode) {
 
 async function deleteShow(showId, preselectedSeason = null, preselectedEpId = null) {
   PENDING_DELETE_SHOW_ID = showId;
+  clearDeleteModalError();
   let show = (typeof CACHED_SHOWS !== "undefined" && CACHED_SHOWS) ? CACHED_SHOWS.find(s => s.id === showId) : null;
 
   // Если модалка карточки уже открыта для этого шоу, берем его данные
@@ -13313,6 +13440,7 @@ async function executeContentDeletion() {
   if (!PENDING_DELETE_SHOW_ID) return;
   const showId = PENDING_DELETE_SHOW_ID;
   const btn = document.getElementById("delete-show-confirm-btn");
+  clearDeleteModalError();
 
   if (CURRENT_DELETE_MODE === "show") {
     const deleteFiles = !!document.getElementById("delete-show-files-checkbox")?.checked;
@@ -13346,6 +13474,11 @@ async function executeContentDeletion() {
         }
         await loadShows();
       } catch (e) {
+        renderDeleteModalError(e);
+        if (e && e.rawResponse && e.rawResponse.deleted_files_count > 0) {
+          await refreshShowModal().catch(() => {});
+          await loadShows().catch(() => {});
+        }
         toast((CURRENT_LANG === "en" ? "Error: " : "Ошибка: ") + e.message, true);
       }
     });
@@ -13419,6 +13552,16 @@ async function executeContentDeletion() {
         await refreshShowModal();
         await loadShows();
       } catch (e) {
+        renderDeleteModalError(e);
+        if (e && e.rawResponse && e.rawResponse.deleted_files_count > 0) {
+          const fetchedEpisodes = await api(`/api/v1/shows/${showId}/episodes`).catch(() => null);
+          if (Array.isArray(fetchedEpisodes) && PENDING_DELETE_SHOW_DATA) {
+            PENDING_DELETE_SHOW_DATA.episodes = fetchedEpisodes;
+            renderDeleteSeasonsTree(PENDING_DELETE_SHOW_DATA);
+          }
+          await refreshShowModal().catch(() => {});
+          await loadShows().catch(() => {});
+        }
         toast((CURRENT_LANG === "en" ? "Error: " : "Ошибка: ") + e.message, true);
       }
     });
