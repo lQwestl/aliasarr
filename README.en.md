@@ -77,7 +77,7 @@ The Aliasarr UI unifies the ergonomics of **Aliasarr Modern**, the familiar layo
 Comprehensive analytics across your entire library (TV shows, movies, anime), monitor statuses, disk usage, partition health, upcoming releases, recent grabs, app info, quality profiles, and active indexer health checks.
 
 <div align="center">
-  <img src="docs/screenshots/01_dashboard.jpg" alt="Aliasarr Dashboard" width="100%">
+  <img src="docs/screenshots/01_dashboard_v4.jpg" alt="Aliasarr Dashboard" width="100%">
   <p><i>Main dashboard for library monitoring, system health, upcoming releases, and active indexers</i></p>
 </div>
 
@@ -89,7 +89,7 @@ Aliasarr supports three library viewing modes (poster grid, table view, and over
 #### A. Poster Grid
 Rich posters featuring completion badges (`1 / 1`, `12 / 12`), micro-progress bars, edition and collection tags, quick search (`Ctrl+K` / `⌘K`), and an alphabetical quick-jump bar.
 <div align="center">
-  <img src="docs/screenshots/02_library_grid.jpg" alt="Media Library — Poster Grid" width="100%">
+  <img src="docs/screenshots/02_library_grid_v4.jpg" alt="Media Library — Poster Grid" width="100%">
   <p><i>Poster grid with completion badges, collections, and rapid filtering</i></p>
 </div>
 
@@ -178,7 +178,7 @@ Full in-app visual customization with a live interactive preview stage:
 ### 9. Settings Center
 Granular API key, regional settings, design system selection (**Aliasarr Modern**, **Servarr Classic**, **Custom Studio**), storage paths, live renaming sandbox per category, extra files, and hardlinks management:
 <div align="center">
-  <img src="docs/screenshots/12_settings.jpg" alt="System and UI Settings" width="100%">
+  <img src="docs/screenshots/12_settings_v4.jpg" alt="System and UI Settings" width="100%">
   <p><i>Settings control panel for API access, design selection, renaming templates, and extra files</i></p>
 </div>
 
@@ -187,7 +187,7 @@ Granular API key, regional settings, design system selection (**Aliasarr Modern*
 ### 10. Security: Administrative Audit Logs
 Chronological audit trail of all administrative and background operations: metadata synchronization, title/season removals, media deletion errors (`show.delete_failed`), blocklist updates, settings changes, and authentication events with user origin (`admin` / `scheduler` / `system`), timestamps, and client IP addresses.
 <div align="center">
-  <img src="docs/screenshots/13_audit_logs.jpg" alt="Audit Activity Logs" width="100%">
+  <img src="docs/screenshots/13_audit_logs_v4.jpg" alt="Audit Activity Logs" width="100%">
   <p><i>Detailed audit logs ensuring transparency and administrative security</i></p>
 </div>
 
@@ -196,7 +196,7 @@ Chronological audit trail of all administrative and background operations: metad
 ### 11. Backups, Rotation, and Instant Rollback
 Generate full and configuration snapshots as ZIP + SQLite dumps. Automated scheduling, flexible retention policy (keeping last N snapshots), detailed archive contents badges, and the **Safety Rollback Snapshot** mechanism — automatically saving a fallback point immediately before applying any backup.
 <div align="center">
-  <img src="docs/screenshots/14_backups.jpg" alt="Backup and Restore Center" width="100%">
+  <img src="docs/screenshots/14_backups_v4.jpg" alt="Backup and Restore Center" width="100%">
   <p><i>Backup management hub for scheduling, retention policies, and database restoration</i></p>
 </div>
 
