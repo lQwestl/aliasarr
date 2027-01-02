@@ -68,124 +68,124 @@ Popular PVR tools (Sonarr and Radarr) were originally built around the Western r
 
 ## Interactive UI Showcase
 
-In **v4.0.0**, the Aliasarr UI unifies the ergonomics of **Aliasarr Modern**, the familiar layout of **Servarr Classic** (Sonarr/Radarr-inspired), and the customizable **Design Studio**: 5 calibrated eye-friendly themes (*Nordic Slate*, *OLED Void*, *Deep Midnight*, *Emerald Spruce*, *Daylight Paper*), 4 App Shells, and an optional GPU-safe glass blur mode (`backdrop-filter`).
+The Aliasarr UI unifies the ergonomics of **Aliasarr Modern**, the familiar layout of **Servarr Classic** (Sonarr/Radarr-inspired), and the customizable **Design Studio**: 5 calibrated eye-friendly themes (*Nordic Slate*, *OLED Void*, *Deep Midnight*, *Emerald Spruce*, *Daylight Paper*), 4 App Shells, and an optional GPU-safe glass blur mode (`backdrop-filter`).
 
 > [!NOTE]
-> The screenshots below showcase the core interface workflows. **v4.0.0** additionally introduces **Design Studio** (6 archetypes and 8 presets), 5 calibrated color themes, **Servarr Classic** mode, and 4 search progress indicators (including **Laser Strip**).
+> The screenshots below were captured from a live **v4.1** library (**OLED Void Minimal** archetype, compact density, **Top-Nav** icon shell, and side detail drawer). The app also ships **Aliasarr Modern**, **Servarr Classic**, additional **Design Studio** archetypes, and 4 search progress indicators (including **Laser Strip**).
 
 ### 1. Main Dashboard & Media Monitoring
-Comprehensive analytics across your entire library (TV shows, movies, anime), monitor statuses, disk usage, partition health, an interactive upcoming calendar graph, recent grabs, and active indexer health checks.
+Comprehensive analytics across your entire library (TV shows, movies, anime), monitor statuses, disk usage, partition health, upcoming releases, recent grabs, app info, quality profiles, and active indexer health checks.
 
 <div align="center">
   <img src="docs/screenshots/01_dashboard.jpg" alt="Aliasarr Dashboard" width="100%">
-  <p><i>Main dashboard for library monitoring, system health, and active indexers</i></p>
+  <p><i>Main dashboard for library monitoring, system health, upcoming releases, and active indexers</i></p>
 </div>
 
 ---
 
-### 2. Media Library: Display Modes for Every Workflow
-Aliasarr supports three distinct library viewing modes:
+### 2. Media Library & Title Details
+Aliasarr supports three library viewing modes (poster grid, table view, and overview view), 5 poster sizes (`XS`–`XL`), filtering, sorting, and an alphabetical quick-jump bar.
 
 #### A. Poster Grid
-Rich posters featuring completion badges (e.g. `12 / 12`), micro-progress bars, quality profile badges, 5 grid sizes (`XS`–`XL`), filtering, and an alphabetical quick-jump bar.
+Rich posters featuring completion badges (`1 / 1`, `12 / 12`), micro-progress bars, edition and collection tags, quick search (`Ctrl+K` / `⌘K`), and an alphabetical quick-jump bar.
 <div align="center">
   <img src="docs/screenshots/02_library_grid.jpg" alt="Media Library — Poster Grid" width="100%">
-  <p><i>Poster grid with completion badges and rapid filtering</i></p>
+  <p><i>Poster grid with completion badges, collections, and rapid filtering</i></p>
 </div>
 
-#### B. Card Style Customization & Modals
-A real-time modal allows switching between card visual styles (**Modern / Floating Badges**, **Cinematic**, **Classic / Bottom Progress Bar**), selecting **poster sizes (`XS`–`XL`)**, and picking search progress indicators. The Show Modal supports **`←` / `→` gallery navigation** across the current filtered list and a **LIFO `Escape` closing stack** for nested modals and popups.
+#### B. Title Detail Modal
+Detailed movie/series/anime modal with backdrop, rating, metadata, disk path, quality profile, search aliases, import/rename/auto-search actions, **`←` / `→` gallery navigation** across the current filtered list, and a **LIFO `Escape` closing stack** for nested modals.
 <div align="center">
-  <img src="docs/screenshots/03_card_styles_modal.jpg" alt="Card Style Customization" width="75%">
-  <p><i>Card style selection modal for fine-tuning library visuals</i></p>
+  <img src="docs/screenshots/03_title_detail_modal.jpg" alt="Title Detail Modal" width="100%">
+  <p><i>Movie detail modal with metadata, search aliases, quality profile, and file management</i></p>
 </div>
 
-#### C. Table View
-A compact and dense view designed for rapid bulk library auditing: exact ratings, studios/networks, season counts, episode progress, air statuses, and immediate actions.
-<div align="center">
-  <img src="docs/screenshots/04_library_table.jpg" alt="Media Library — Table View" width="100%">
-  <p><i>Dense table mode for swift navigation and large collection management</i></p>
-</div>
-
-#### D. Overview View
-Expanded hero cards featuring full synopses, genres, premiere dates, and next episode air dates.
-<div align="center">
-  <img src="docs/screenshots/05_library_overview.jpg" alt="Media Library — Overview View" width="100%">
-  <p><i>Detailed overview mode displaying expanded descriptions and metadata</i></p>
-</div>
-
-#### E. Spotlight Quick Search (`Ctrl+K` / `⌘K`), IMDb ID Lookup & Progress Indicators
+#### C. Spotlight Quick Search (`Ctrl+K` / `⌘K`), IMDb ID Lookup & Progress Indicators
 Instant search modal triggered by keyboard shortcut (`⌘K` on macOS, `Ctrl+K` on Windows/Linux) with three layout options (**Spotlight Bar**, **Action Button**, **Classic Full**), **direct title lookup by IMDb ID or URL** (`tt0903747`, `imdb:tt0903747`, `https://www.imdb.com/title/...`, `m.imdb.com`, localized paths), and 4 live search progress indicators (**Vanguard HUD**, **Laser Strip**, **Micro-Pill**, **Smart Button**).
 
 ---
 
 ### 3. Movie Collections & Franchises (TMDb Movie Sagas)
-A dedicated experience for cinema enthusiasts: automatic grouping of movies into official sagas and franchises (*«Avatar»*, *«Dune»*, *«Star Wars»*, *«Marvel Cinematic Universe»*, etc.).
-In v4.0.0, collections feature an expanded `1180px` hero modal, quality badges, a monitored toggle filter, sorting controls, prev/next collection navigation, 3 collection card styles, and a **1-click «Add Missing Movies»** action. Official collection posters and high-resolution backdrops are fetched automatically.
+A dedicated experience for cinema enthusiasts: automatic grouping of movies into official sagas and franchises (*Avatar*, *Dune*, *Star Wars*, *Avengers*, etc.).
+Collections feature an expanded `1180px` hero modal, quality badges, a monitored toggle filter, sorting controls, prev/next collection navigation, 3 collection card styles, and a **1-click "Add Missing Movies"** action. Official collection posters and high-resolution backdrops are fetched automatically.
 
 <div align="center">
-  <img src="docs/screenshots/06_collections_franchises.jpg" alt="Movie Collections and Franchises" width="100%">
+  <img src="docs/screenshots/04_collections_franchises.jpg" alt="Movie Collections and Franchises" width="100%">
   <p><i>Movie collections and sagas catalog with completion tracking</i></p>
 </div>
 
 <div align="center">
-  <img src="docs/screenshots/07_collection_modal.jpg" alt="Interactive Franchise Modal" width="75%">
-  <p><i>Franchise modal displaying chronological release order and bulk library addition</i></p>
+  <img src="docs/screenshots/05_collection_modal.jpg" alt="Interactive Franchise Modal" width="100%">
+  <p><i>Avatar franchise modal displaying chronological release order and bulk library addition</i></p>
 </div>
 
 ---
 
 ### 4. Smart Blocklist with Detailed Rejection Reasons
-Automatic isolation of corrupt releases, fakes, and releases missing intended audio tracks. Every blocked item preserves the exact reason: *«Release does not contain wanted episodes»*, *«No seeders»*, *«Missing requested audio»*, *«Poor video/audio quality»*, *«Import failed»*.
+Automatic isolation of corrupt releases, fakes, and releases missing requested audio tracks. Every blocked item preserves the exact reason: *"Release does not contain wanted episodes"*, *"No seeders"*, *"Missing requested audio"*, *"Poor video/audio quality"*, *"Import failed"*.
 <div align="center">
-  <img src="docs/screenshots/08_blocklist.jpg" alt="Release Blocklist" width="100%">
-  <p><i>Blocklist manager with rejection reason filtering and manual unblocking</i></p>
+  <img src="docs/screenshots/06_blocklist.jpg" alt="Release Blocklist" width="100%">
+  <p><i>Blocklist manager with per-title and rejection-reason filtering</i></p>
 </div>
 
 ---
 
 ### 5. Activity & Download Queue
-Real-time progress monitoring across all connected download clients (Transmission, qBittorrent, etc.): client instance name, download/upload rates, remaining seeding time under tracker rules, exact progress, and manual controls.
+Real-time progress and seeding monitoring across all connected download clients (Transmission, qBittorrent, etc.): client instance name, download/upload rates, seeding time, ratio, exact progress, and manual controls.
 <div align="center">
-  <img src="docs/screenshots/09_activity_queue.jpg" alt="Activity and Download Queue" width="100%">
-  <p><i>Interactive download queue with transfer rate telemetry and seeding timers</i></p>
+  <img src="docs/screenshots/07_activity_queue.jpg" alt="Activity and Download Queue" width="100%">
+  <p><i>Interactive download queue and active seeding table with transfer rates and ratios</i></p>
 </div>
 
 ---
 
 ### 6. Premieres & Releases Calendar
-Interactive calendar with monthly and weekly viewports. Color-coded status markers (*Unaired*, *Airing*, *Downloading*, *Downloaded*, *Missing*), premiere and finale flags, and **iCalendar (`.ics`) export** for live synchronization with Apple, Google, and mobile calendar apps.
+Interactive calendar with monthly and weekly viewports. Color-coded status markers (*Unaired*, *Airing*, *Downloading*, *Unmonitored*, *Missing*, *Downloaded*), premiere and finale flags, and **iCalendar (`.ics`) export** for live synchronization with Apple, Google, and mobile calendar apps.
 <div align="center">
-  <img src="docs/screenshots/10_calendar.jpg" alt="Aliasarr Releases Calendar" width="100%">
+  <img src="docs/screenshots/08_calendar.jpg" alt="Aliasarr Releases Calendar" width="100%">
   <p><i>Interactive episode air date and movie release calendar with iCal export</i></p>
 </div>
 
 ---
 
 ### 7. Release Lifecycle History
-Transparent audit for every processed release: visual pipeline stages **Search $\to$ Grab $\to$ Decision $\to$ Download $\to$ Import** indicating the trigger (automated search / manual grab) and origin indexer.
+Transparent audit for every processed release: visual pipeline stages **Search $\to$ Grab $\to$ Decision $\to$ Download $\to$ Import** indicating the trigger (automated search / manual grab), origin indexer, and a slide-over lifecycle drawer with full JSON context.
 <div align="center">
-  <img src="docs/screenshots/11_history.jpg" alt="Release History Log" width="100%">
-  <p><i>Step-by-step history log recording every cycle of release processing</i></p>
+  <img src="docs/screenshots/09_history.jpg" alt="Release History Log" width="100%">
+  <p><i>Release history log with status/stage filtering and text export</i></p>
+</div>
+
+<div align="center">
+  <img src="docs/screenshots/10_history_lifecycle_drawer.jpg" alt="Lifecycle History Drawer" width="100%">
+  <p><i>Slide-over lifecycle drawer with step-by-step events and technical JSON context</i></p>
 </div>
 
 ---
 
-### 8. Design Studio (v4.0) & Settings Center
-Full in-app visual customization alongside granular API key, integration, automation, and interface language (`RU`/`EN`) management:
-- **3 Design Systems**: **Aliasarr Modern** (default ergonomics), **Servarr Classic** (Sonarr/Radarr-inspired layout with classic card title buttons), and **Custom Studio** (deep customization).
-- **5 Calibrated Themes**: *Nordic Slate* (`slate`), *OLED Void* (`oled`), *Deep Midnight* (`indigo`), *Emerald Spruce* (`pine`), and *Daylight Paper* (`paper`), plus 6 Studio archetypes and 8 ready-made presets.
-- **4 App Shells**: `Sidebar Left`, `Mini-Sidebar` (`72px`), `Top-Nav` (`Compact + More` / `Grouped` / `Icons Pill` with HUD/Drawer tasks widget), and `Floating Dock`.
-- **Typography, Badge & Geometry Studio**: selectable UI/Mono fonts (*Geist*, *Outfit*, *Inter*, *Roboto*, *Syne*, *JetBrains Mono*), badge shapes/styles, `Fluid` / `Boxed (1500px)` container width, scrollbar modes, background grain/solid texture, optional GPU-safe blur (`off` by default), and JSON preset export/import.
+### 8. Design Studio
+Full in-app visual customization with a live interactive preview stage:
+- **6 Archetypes & 8 Presets**: *Liquid Glass*, *Cyberpunk HUD*, *OLED Void Minimal*, *Retro Amber CRT*, *Nordic Slate*, *Titanium Luxury*.
+- **Badge & Typography Studio**: badge shape, fill, font, case, and color palette; selectable UI/Mono fonts (*Geist*, *Outfit*, *Inter*, *Roboto*, *Syne*, *JetBrains Mono*) and text scaling.
+- **4 App Shells**: `Sidebar Left`, `Mini-Sidebar` (`72px`), `Top-Nav` (`Compact + More` / `Grouped` / `Icons Pill` with HUD/Info tasks widget), and `Floating Dock`.
+- **Geometry, Saved Themes & JSON Export**: `Fluid` / `Boxed (1500px)` container width, layout density (`Compact` / `Comfortable` / `Spacious`), scrollbar modes, poster scale (`XS`–`XL`), custom saved themes, and JSON preset import/export.
+<div align="center">
+  <img src="docs/screenshots/11_design_studio.jpg" alt="Design Studio" width="100%">
+  <p><i>Interactive builder for themes, archetypes, badges, typography, and app shell layout</i></p>
+</div>
+
+---
+
+### 9. Settings Center
+Granular API key, regional settings, design system selection (**Aliasarr Modern**, **Servarr Classic**, **Custom Studio**), storage paths, live renaming sandbox per category, extra files, and hardlinks management:
 <div align="center">
   <img src="docs/screenshots/12_settings.jpg" alt="System and UI Settings" width="100%">
-  <p><i>Settings control panel for system configuration, API access, themes, and UI layout</i></p>
+  <p><i>Settings control panel for API access, design selection, renaming templates, and extra files</i></p>
 </div>
 
 ---
 
-### 9. Security: Administrative Audit Logs
-Chronological audit trail of all administrative and background operations: metadata synchronization, episode removals, settings changes, authentication events with user origin (`admin` / `scheduler`), timestamps, and client IP addresses.
+### 10. Security: Administrative Audit Logs
+Chronological audit trail of all administrative and background operations: metadata synchronization, title/season removals, media deletion errors (`show.delete_failed`), blocklist updates, settings changes, and authentication events with user origin (`admin` / `scheduler` / `system`), timestamps, and client IP addresses.
 <div align="center">
   <img src="docs/screenshots/13_audit_logs.jpg" alt="Audit Activity Logs" width="100%">
   <p><i>Detailed audit logs ensuring transparency and administrative security</i></p>
@@ -193,8 +193,8 @@ Chronological audit trail of all administrative and background operations: metad
 
 ---
 
-### 10. Backups, Rotation, and Instant Rollback
-Generate full and configuration snapshots as ZIP + SQLite dumps. Automated scheduling, flexible retention policy (keeping last N snapshots), and the **Safety Rollback Snapshot** mechanism — automatically saving a fallback point immediately before applying any backup.
+### 11. Backups, Rotation, and Instant Rollback
+Generate full and configuration snapshots as ZIP + SQLite dumps. Automated scheduling, flexible retention policy (keeping last N snapshots), detailed archive contents badges, and the **Safety Rollback Snapshot** mechanism — automatically saving a fallback point immediately before applying any backup.
 <div align="center">
   <img src="docs/screenshots/14_backups.jpg" alt="Backup and Restore Center" width="100%">
   <p><i>Backup management hub for scheduling, retention policies, and database restoration</i></p>
@@ -202,12 +202,8 @@ Generate full and configuration snapshots as ZIP + SQLite dumps. Automated sched
 
 ---
 
-### 11. Fully-Featured REST API (Swagger / OpenAPI 3.1)
+### 12. Fully-Featured REST API (Swagger / OpenAPI 3.1) & Wiki
 Built-in interactive Swagger UI documentation (`/api/docs`), covering every endpoint for managing titles, seasons, episodes, aliases, split-cours, collections, import lists, indexers, and download clients, plus the bilingual built-in Wiki (`/wiki` or `/docs`).
-<div align="center">
-  <img src="docs/screenshots/15_api_swagger.jpg" alt="Swagger OpenAPI Documentation" width="100%">
-  <p><i>Interactive Swagger / OpenAPI 3.1 console for external integrations and scripting</i></p>
-</div>
 
 ---
 
